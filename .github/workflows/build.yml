@@ -22,6 +22,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
+          # Распаковываем Android-проект из ZIP в корень репозитория.
+          unzip -o OverlayAI.zip
+
           PREVIOUS_COMMIT="$(git rev-parse HEAD^ 2>/dev/null || true)"
           if [ -z "$PREVIOUS_COMMIT" ]; then
             echo "::error::Previous workflow commit was not found in Git history."
