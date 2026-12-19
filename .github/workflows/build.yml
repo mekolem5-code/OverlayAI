@@ -125,3 +125,5 @@ jobs:
 
 # Rebuild after global rounded-corner update.
 # Build trigger refresh.
+
+# Rebuild after attachment UI and image preview updates.
