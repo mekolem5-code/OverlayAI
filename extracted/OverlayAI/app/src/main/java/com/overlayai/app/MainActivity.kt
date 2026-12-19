@@ -242,7 +242,10 @@ private fun OverlayApp(context: Context) {
                                 items(messages.size) { index ->
                                     val raw = messages[index]
                                     val isUser = raw.startsWith("U|")
-                                    val body = raw.removePrefix("U|").removePrefix("A|")
+                                    val versions = if (isUser) messageVersions(raw) else listOf(raw.removePrefix("U|").removePrefix("A|"))
+                                    val versionKey = (currentId ?: "new") + ":" + index
+                                    val selectedVersion = (selectedVersions[versionKey] ?: (versions.size - 1)).coerceIn(0, versions.lastIndex)
+                                    val body = if (isUser) versions[selectedVersion] + messageFiles(raw) else raw.removePrefix("U|").removePrefix("A|")
                                     if (isUser) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                             Box {
