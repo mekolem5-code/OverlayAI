@@ -90,9 +90,26 @@ private fun encodeMessageVersions(versions: List<String>, files: String): String
     "U|" + VERSION_MARKER + JSONArray(versions).toString() + files
 
 class MainActivity : ComponentActivity() {
+    private fun processAuthCallback(uri: Uri?) {
+        SupabaseAuth.handleAuthCallback(this, uri) { success ->
+            runOnUiThread {
+                if (success) {
+                    setIntent(Intent(this, MainActivity::class.java))
+                    recreate()
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        processAuthCallback(intent.data)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        SupabaseAuth.handleEmailConfirmation(this, intent?.data)
+        processAuthCallback(intent?.data)
         window.statusBarColor = android.graphics.Color.BLACK
         window.navigationBarColor = android.graphics.Color.BLACK
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -272,7 +289,11 @@ private fun OverlayApp(context: Context) {
             Crossfade(targetState = page, animationSpec = tween(220), label = "page-transition") { targetPage ->
             when (targetPage) {
                 "authWelcome" -> AuthWelcomePage(
-                    onGoogle = { notice = tr("Google sign-in needs a separate Google OAuth setup in Supabase.", "Для входа через Google нужна отдельная настройка Google OAuth в Supabase.") },
+                    onGoogle = {
+                        if (!SupabaseAuth.startGoogleSignIn(context)) {
+                            notice = tr("Could not start Google sign-in. Check your connection and try again.", "Не удалось запустить вход через Google. Проверь интернет и попробуй ещё раз.")
+                        }
+                    },
                     onEmail = { authIsLogin = false; authError = ""; page = "authEmail" },
                     onLogin = { authIsLogin = true; authError = ""; page = "authEmail" },
                     onSkip = {
