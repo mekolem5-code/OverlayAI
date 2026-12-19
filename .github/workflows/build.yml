@@ -18,9 +18,8 @@ jobs:
       - name: Extract project
         run: unzip -o OverlayAI.zip
 
-      - name: Find Kotlin files
-        run: |
-          find OverlayAI -type f -name "*.kt"
+      - name: Show MainActivity
+        run: cat OverlayAI/app/src/main/java/com/overlayai/app/MainActivity.kt
 
       - uses: gradle/actions/setup-gradle@v4
         with:
