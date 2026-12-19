@@ -60,6 +60,22 @@ private val Danger = Color(0xFFDF6268)
 
 private data class ChatItem(val id: String, val messages: List<String>)
 
+private const val VERSION_MARKER = "[[OVERLAYAI_VERSIONS]]"
+private fun messageVersions(raw: String): List<String> {
+    if (!raw.startsWith("U|" + VERSION_MARKER)) return listOf(raw.removePrefix("U|").substringBefore("\n\n[Files:"))
+    val payload = raw.removePrefix("U|" + VERSION_MARKER).substringBefore("\n\n[Files:")
+    return runCatching {
+        val array = JSONArray(payload)
+        (0 until array.length()).map { array.getString(it) }.ifEmpty { listOf("") }
+    }.getOrDefault(listOf(""))
+}
+private fun messageFiles(raw: String): String {
+    val files = raw.substringAfter("\n\n[Files:", "")
+    return if (files.isEmpty()) "" else "\n\n[Files:" + files
+}
+private fun encodeMessageVersions(versions: List<String>, files: String): String =
+    "U|" + VERSION_MARKER + JSONArray(versions).toString() + files
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
