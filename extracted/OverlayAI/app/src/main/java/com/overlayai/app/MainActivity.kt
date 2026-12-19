@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -117,7 +118,14 @@ private fun OverlayApp(context: Context) {
         prefs.edit().putString("chats", a.toString()).apply()
     }
 
-    var page by remember { mutableStateOf("chat") }
+    val existingInstall = remember { prefs.contains("chats") || prefs.contains("username") || prefs.contains("model") }
+    val showAuthIntro = remember { !prefs.getBoolean("auth_intro_done", false) && !existingInstall }
+    var page by remember { mutableStateOf(if (showAuthIntro) "authWelcome" else "chat") }
+    var authEmail by remember { mutableStateOf("") }
+    var authPassword by remember { mutableStateOf("") }
+    var authConfirmPassword by remember { mutableStateOf("") }
+    var authIsLogin by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf("") }
     var drawer by remember { mutableStateOf(false) }
     var currentId by remember { mutableStateOf<String?>(null) }
     var input by remember { mutableStateOf("") }
@@ -193,6 +201,8 @@ private fun OverlayApp(context: Context) {
 
     BackHandler(drawer || page != "chat") {
         if (drawer) drawer = false else page = when (page) {
+            "authEmail" -> "authWelcome"
+            "authWelcome" -> "authWelcome"
             "rename", "language", "theme", "modelSettings", "customization" -> "settings"
             "account" -> "settings"
             else -> "chat"
@@ -217,6 +227,37 @@ private fun OverlayApp(context: Context) {
         Box(Modifier.fillMaxSize().background(AppBg)) {
             Crossfade(targetState = page, animationSpec = tween(220), label = "page-transition") { targetPage ->
             when (targetPage) {
+                "authWelcome" -> AuthWelcomePage(
+                    onGoogle = { notice = tr("Google sign-in will be activated after connecting the authentication service.", "Вход через Google заработает после подключения сервиса авторизации.") },
+                    onEmail = { authIsLogin = false; authError = ""; page = "authEmail" },
+                    onLogin = { authIsLogin = true; authError = ""; page = "authEmail" },
+                    onSkip = {
+                        prefs.edit().putBoolean("auth_intro_done", true).apply()
+                        page = "chat"
+                    },
+                    tr = ::tr
+                )
+                "authEmail" -> AuthEmailPage(
+                    tr = ::tr,
+                    isLogin = authIsLogin,
+                    email = authEmail,
+                    onEmailChange = { authEmail = it; authError = "" },
+                    password = authPassword,
+                    onPasswordChange = { authPassword = it; authError = "" },
+                    confirmPassword = authConfirmPassword,
+                    onConfirmPasswordChange = { authConfirmPassword = it; authError = "" },
+                    error = authError,
+                    onBack = { page = "authWelcome" },
+                    onSwitchMode = { authIsLogin = !authIsLogin; authError = "" },
+                    onSubmit = {
+                        authError = when {
+                            !android.util.Patterns.EMAIL_ADDRESS.matcher(authEmail.trim()).matches() -> tr("Enter a valid email address.", "Введите корректный адрес электронной почты.")
+                            authPassword.length < 8 -> tr("Password must be at least 8 characters.", "Пароль должен содержать минимум 8 символов.")
+                            !authIsLogin && authPassword != authConfirmPassword -> tr("Passwords do not match.", "Пароли не совпадают.")
+                            else -> tr("The registration service is not connected yet. Your account has not been created.", "Сервис регистрации пока не подключён. Аккаунт ещё не создан.")
+                        }
+                    }
+                )
                 "chat" -> {
                     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                         Row(
@@ -935,6 +976,168 @@ private fun CustomizationPage(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AuthWelcomePage(
+    tr: (String, String) -> String,
+    onGoogle: () -> Unit,
+    onEmail: () -> Unit,
+    onLogin: () -> Unit,
+    onSkip: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().background(AppBg).statusBarsPadding().navigationBarsPadding()
+            .padding(horizontal = 26.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.weight(1f))
+        Text("OverlayAI", color = MainText, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            tr("Your AI space, ready when you are", "Твоё пространство с ИИ начинается здесь"),
+            color = MutedText, fontSize = 14.sp
+        )
+        Spacer(Modifier.height(42.dp))
+        Button(
+            onClick = onGoogle,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(28.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF1F1F1), contentColor = Color(0xFF171717))
+        ) {
+            Icon(Icons.Default.AccountCircle, null, modifier = Modifier.size(21.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(tr("Continue with Google", "Продолжить с Google"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(13.dp))
+        OutlinedButton(
+            onClick = onEmail,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(28.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Surface3),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MainText)
+        ) {
+            Icon(Icons.Default.Email, null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(tr("Create account with password", "Создать аккаунт с паролем"), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+        Spacer(Modifier.height(25.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Already have an account?", "Уже есть аккаунт?"), color = MutedText, fontSize = 13.sp)
+            TextButton(onClick = onLogin) { Text(tr("Sign in", "Войти"), color = MainText, fontWeight = FontWeight.SemiBold) }
+        }
+        Spacer(Modifier.weight(1f))
+        TextButton(onClick = onSkip) {
+            Text(tr("Continue without an account for now", "Пока продолжить без аккаунта"), color = MutedText, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun AuthEmailPage(
+    tr: (String, String) -> String,
+    isLogin: Boolean,
+    email: String,
+    onEmailChange: (String) -> Unit,
+    password: String,
+    onPasswordChange: (String) -> Unit,
+    confirmPassword: String,
+    onConfirmPasswordChange: (String) -> Unit,
+    error: String,
+    onBack: () -> Unit,
+    onSwitchMode: () -> Unit,
+    onSubmit: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().background(AppBg).statusBarsPadding().navigationBarsPadding()
+            .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
+            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) {
+                Icon(Icons.Default.ArrowBack, tr("Back", "Назад"), tint = MainText)
+            }
+            Text("OverlayAI", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(35.dp))
+        Text(
+            if (isLogin) tr("Welcome back", "С возвращением") else tr("Create your account", "Создать аккаунт"),
+            color = MainText, fontSize = 25.sp, fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(9.dp))
+        Text(
+            if (isLogin) tr("Sign in with your email and password.", "Войди с помощью почты и пароля.")
+            else tr("Use your email and choose a password.", "Укажи почту и придумай пароль."),
+            color = MutedText, fontSize = 13.sp
+        )
+        Spacer(Modifier.height(30.dp))
+        OutlinedTextField(
+            value = email, onValueChange = onEmailChange, modifier = Modifier.fillMaxWidth(),
+            singleLine = true, label = { Text(tr("Email", "Электронная почта")) },
+            shape = RoundedCornerShape(22.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = MainText, unfocusedTextColor = MainText,
+                focusedBorderColor = Surface3, unfocusedBorderColor = Surface3,
+                focusedContainerColor = Surface1, unfocusedContainerColor = Surface1,
+                focusedLabelColor = MutedText, unfocusedLabelColor = MutedText, cursorColor = MainText
+            )
+        )
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = password, onValueChange = onPasswordChange, modifier = Modifier.fillMaxWidth(),
+            singleLine = true, label = { Text(tr("Password", "Пароль")) },
+            visualTransformation = PasswordVisualTransformation(),
+            shape = RoundedCornerShape(22.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = MainText, unfocusedTextColor = MainText,
+                focusedBorderColor = Surface3, unfocusedBorderColor = Surface3,
+                focusedContainerColor = Surface1, unfocusedContainerColor = Surface1,
+                focusedLabelColor = MutedText, unfocusedLabelColor = MutedText, cursorColor = MainText
+            )
+        )
+        if (!isLogin) {
+            Spacer(Modifier.height(14.dp))
+            OutlinedTextField(
+                value = confirmPassword, onValueChange = onConfirmPasswordChange, modifier = Modifier.fillMaxWidth(),
+                singleLine = true, label = { Text(tr("Repeat password", "Повтори пароль")) },
+                visualTransformation = PasswordVisualTransformation(),
+                shape = RoundedCornerShape(22.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = MainText, unfocusedTextColor = MainText,
+                    focusedBorderColor = Surface3, unfocusedBorderColor = Surface3,
+                    focusedContainerColor = Surface1, unfocusedContainerColor = Surface1,
+                    focusedLabelColor = MutedText, unfocusedLabelColor = MutedText, cursorColor = MainText
+                )
+            )
+        }
+        if (error.isNotBlank()) {
+            Spacer(Modifier.height(14.dp))
+            Text(error, color = Danger, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+        }
+        Spacer(Modifier.height(22.dp))
+        Button(
+            onClick = onSubmit, modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(28.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE7E7E8), contentColor = AppBg)
+        ) {
+            Text(if (isLogin) tr("Sign in", "Войти") else tr("Create account", "Создать аккаунт"), fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(16.dp))
+        TextButton(onClick = onSwitchMode) {
+            Text(
+                if (isLogin) tr("New here? Create an account", "Впервые здесь? Создать аккаунт")
+                else tr("Already registered? Sign in", "Уже зарегистрирован? Войти"),
+                color = MutedText, fontSize = 13.sp
+            )
+        }
+        Spacer(Modifier.height(28.dp))
+        Text(
+            tr("Your password is hidden while typing.", "Пароль скрыт при вводе."),
+            color = MutedText, fontSize = 12.sp
+        )
+        Spacer(Modifier.height(24.dp))
     }
 }
 
