@@ -56,8 +56,45 @@ object SupabaseChats {
             val userId = JSONObject(userBody).optString("id")
             if (userId.isBlank()) return null
 
+            // Keep each signed-in account's local cache separate to prevent cross-account chat sharing.
+            val previousOwner = prefs.getString("chat_sync_owner_id", null)
+            val effectiveLocalChats = if (!previousOwner.isNullOrBlank() && previousOwner != userId) {
+                val previousCache = JSONArray()
+                localChats.forEach { chat ->
+                    previousCache.put(JSONObject()
+                        .put("id", chat.id)
+                        .put("messages", JSONArray(chat.messages))
+                        .put("title", chat.title)
+                        .put("pinned", chat.pinned)
+                        .put("createdAt", chat.createdAt)
+                        .put("updatedAt", chat.updatedAt))
+                }
+                val targetKey = "chats_cache_$userId"
+                val targetCache = prefs.getString(targetKey, "[]") ?: "[]"
+                prefs.edit()
+                    .putString("chats_cache_$previousOwner", previousCache.toString())
+                    .putString("chat_sync_owner_id", userId)
+                    .apply()
+                val cached = JSONArray(targetCache)
+                (0 until cached.length()).map { i ->
+                    val row = cached.getJSONObject(i)
+                    val msgs = row.optJSONArray("messages") ?: JSONArray()
+                    ChatItem(
+                        id = row.getString("id"),
+                        messages = (0 until msgs.length()).map { msgs.optString(it) },
+                        title = row.optString("title", ""),
+                        pinned = row.optBoolean("pinned", false),
+                        createdAt = row.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = row.optLong("updatedAt", row.optLong("createdAt", System.currentTimeMillis()))
+                    )
+                }
+            } else {
+                prefs.edit().putString("chat_sync_owner_id", userId).apply()
+                localChats
+            }
+
             // Only explicit local deletions are sent; an empty local list never clears the cloud.
-            deletedIds.forEach { id ->
+            if (previousOwner.isNullOrBlank() || previousOwner == userId) deletedIds.forEach { id ->
                 val path = "/rest/v1/chats?id=eq.${encoded(id)}&user_id=eq.${encoded(userId)}"
                 val (deleteCode, _) = request(path, "DELETE", token)
                 if (deleteCode !in 200..299) return null
@@ -88,7 +125,7 @@ object SupabaseChats {
                 mergedById[item.id] = item
             }
 
-            localChats.forEach { local ->
+            effectiveLocalChats.forEach { local ->
                 val remoteItem = mergedById[local.id]
                 if (remoteItem == null || local.updatedAt >= remoteItem.updatedAt) mergedById[local.id] = local
             }
