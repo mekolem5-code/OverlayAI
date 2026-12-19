@@ -63,6 +63,7 @@ object SupabaseAuth {
                 saveSession(context, json, email)
                 SupabaseAuthResult(true, "Account created. You are signed in.", email)
             } else {
+                context.getSharedPreferences("overlayai", Context.MODE_PRIVATE).edit().putString("auth_email", email).apply()
                 SupabaseAuthResult(false, "Registration sent. Check your email for the confirmation link, then return here and sign in.")
             }
         } catch (e: Exception) {
