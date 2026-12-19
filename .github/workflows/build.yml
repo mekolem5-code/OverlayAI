@@ -10,7 +10,7 @@ on:
       - ".github/workflows/build.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: overlayai-apk-${{ github.ref }}
@@ -61,6 +61,18 @@ jobs:
             echo "::error::Android app module directory '$PROJECT_DIR/app' was not found."
             find "$PROJECT_DIR" -maxdepth 3 -type f | sort
             exit 1
+          fi
+
+      - name: Publish extracted source for editing
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add extracted/
+          if ! git diff --cached --quiet; then
+            git commit -m "Expose extracted Android source"
+            git push origin HEAD:${GITHUB_REF_NAME}
           fi
 
       - name: Set up Gradle
