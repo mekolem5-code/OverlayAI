@@ -71,7 +71,7 @@ private val MainText = Color(0xFFF4F4F5)
 private val MutedText = Color(0xFFA5A6AA)
 private val Danger = Color(0xFFDF6268)
 
-private data class ChatItem(val id: String, val messages: List<String>, val title: String = "", val pinned: Boolean = false, val createdAt: Long = System.currentTimeMillis(), val updatedAt: Long = System.currentTimeMillis())
+internal data class ChatItem(val id: String, val messages: List<String>, val title: String = "", val pinned: Boolean = false, val createdAt: Long = System.currentTimeMillis(), val updatedAt: Long = System.currentTimeMillis())
 
 private const val VERSION_MARKER = "[[OVERLAYAI_VERSIONS]]"
 private fun messageVersions(raw: String): List<String> {
