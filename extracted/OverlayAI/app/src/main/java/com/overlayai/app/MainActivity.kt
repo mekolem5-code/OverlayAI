@@ -156,20 +156,16 @@ private fun OverlayApp(context: Context) {
                             Spacer(Modifier.width(8.dp))
                             Box {
                                 Row(
-                                    Modifier.clip(RoundedCornerShape(22.dp)).clickable { showModel = true }.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    Modifier.clip(RoundedCornerShape(22.dp)).background(Surface1).clickable { showModel = true }.padding(horizontal = 14.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(model, color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                                     Spacer(Modifier.width(6.dp))
-                                    Icon(Icons.Default.KeyboardArrowDown, null, tint = MutedText, modifier = Modifier.size(18.dp))
+                                    Icon(if (showModel) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null, tint = MutedText, modifier = Modifier.size(18.dp))
                                 }
-                                DropdownMenu(expanded = showModel, onDismissRequest = { showModel = false }, modifier = Modifier.background(Surface2)) {
+                                DropdownMenu(expanded = showModel, onDismissRequest = { showModel = false }, modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Surface2)) {
                                     listOf("Default", "ChatGPT", "Claude", "Gemini").forEach { option ->
-                                        DropdownMenuItem(text = { Text(option, color = MainText) }, onClick = {
-                                            model = option
-                                            prefs.edit().putString("model", option).apply()
-                                            showModel = false
-                                        })
+                                        DropdownMenuItem(leadingIcon = { Box(Modifier.size(8.dp).clip(CircleShape).background(if (model == option) MainText else MutedText.copy(alpha = .35f))) }, text = { Text(option, color = MainText) }, onClick = { model = option; prefs.edit().putString("model", option).apply(); showModel = false })
                                     }
                                 }
                             }
@@ -259,9 +255,13 @@ private fun OverlayApp(context: Context) {
                             ) {
                                 Box {
                                     RoundIconButton(Icons.Default.Add, tr("Attach", "Прикрепить")) { showAttach = true }
-                                    DropdownMenu(expanded = showAttach, onDismissRequest = { showAttach = false }, modifier = Modifier.background(Surface2)) {
-                                        DropdownMenuItem(text = { Text(tr("Photos and videos", "Фото и видео"), color = MainText) }, onClick = { showAttach = false; imagePicker.launch("image/*") })
-                                        DropdownMenuItem(text = { Text(tr("Choose file", "Выбрать файл"), color = MainText) }, onClick = { showAttach = false; filePicker.launch("*/*") })
+                                    DropdownMenu(expanded = showAttach, onDismissRequest = { showAttach = false }, modifier = Modifier.clip(RoundedCornerShape(22.dp)).background(Surface2)) {
+                                        DropdownMenuItem(leadingIcon = { Icon(Icons.Default.PhotoLibrary, null, tint = MainText) }, text = { Text(tr("Gallery", "Галерея"), color = MainText) }, onClick = { showAttach = false; imagePicker.launch("image/*") })
+                                        DropdownMenuItem(leadingIcon = { Icon(Icons.Default.InsertDriveFile, null, tint = MainText) }, text = { Text(tr("File", "Файл"), color = MainText) }, onClick = { showAttach = false; filePicker.launch("*/*") })
+                                        DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Videocam, null, tint = MainText) }, text = { Text(tr("Video", "Видео"), color = MainText) }, onClick = { showAttach = false; filePicker.launch("video/*") })
+                                        HorizontalDivider(color = Surface3)
+                                        DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Bolt, null, tint = MainText) }, text = { Text(tr("Fast", "Быстрый"), color = MainText) }, onClick = { mode = "Fast"; prefs.edit().putString("mode", mode).apply(); showAttach = false })
+                                        DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Psychology, null, tint = MainText) }, text = { Text(tr("Thinking", "Рассуждение"), color = MainText) }, onClick = { mode = "Thinking"; prefs.edit().putString("mode", mode).apply(); showAttach = false })
                                     }
                                 }
                                 BasicTextField(
