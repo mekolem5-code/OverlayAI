@@ -350,7 +350,7 @@ private fun OverlayApp(context: Context) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("OverlayAI", color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.weight(1f))
-                            RoundIconButton(Icons.Default.EditSquare, tr("New chat", "Новый чат")) { newChat() }
+                            RoundIconButton(Icons.Default.Edit, tr("New chat", "Новый чат")) { newChat() }
                         }
                         Spacer(Modifier.height(18.dp))
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Surface1).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
