@@ -8,6 +8,7 @@ on:
     paths:
       - "OverlayAI.zip"
       - ".github/workflows/build.yml"
+      - "extracted/**"
 
 permissions:
   contents: write
@@ -44,9 +45,11 @@ jobs:
           }
 
           mkdir -p extracted
-          unzip -oq OverlayAI.zip -d extracted
-
           SETTINGS_FILE="$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          if [ -z "$SETTINGS_FILE" ]; then
+            unzip -oq OverlayAI.zip -d extracted
+            SETTINGS_FILE="$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          fi
           if [ -z "$SETTINGS_FILE" ]; then
             echo "::error::No settings.gradle(.kts) found in OverlayAI.zip."
             find extracted -maxdepth 6 -type f | sort | head -100
