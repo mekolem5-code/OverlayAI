@@ -36,10 +36,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-private val AppBg = Color(0xFF202123)
-private val Surface1 = Color(0xFF2B2C2F)
-private val Surface2 = Color(0xFF35363A)
-private val Surface3 = Color(0xFF414247)
+private val AppBg = Color(0xFF000000)
+private val DrawerBg = Color(0xFF303030)
+private val Surface1 = Color(0xFF111111)
+private val Surface2 = Color(0xFF242424)
+private val Surface3 = Color(0xFF383838)
+private val SendBlue = Color(0xFF203A63)
 private val MainText = Color(0xFFF4F4F5)
 private val MutedText = Color(0xFFA5A6AA)
 private val Danger = Color(0xFFDF6268)
@@ -49,8 +51,9 @@ private data class ChatItem(val id: String, val messages: List<String>)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(32, 33, 35)
-        window.navigationBarColor = android.graphics.Color.rgb(32, 33, 35)
+        window.statusBarColor = android.graphics.Color.BLACK
+        window.navigationBarColor = android.graphics.Color.BLACK
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         window.decorView.systemUiVisibility = 0
         setContent { OverlayApp(this) }
     }
@@ -179,9 +182,7 @@ private fun OverlayApp(context: Context) {
                         if (messages.isEmpty()) {
                             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("OverlayAI", color = MainText, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(tr("How can I help you today?", "Чем могу помочь сегодня?"), color = MutedText, fontSize = 15.sp)
+                                    Text("Hello", color = MainText, fontSize = 29.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         } else {
@@ -240,7 +241,7 @@ private fun OverlayApp(context: Context) {
                             }
                         }
 
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 10.dp, vertical = 8.dp)) {
                             if (attachments.isNotEmpty()) {
                                 Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     attachments.forEachIndexed { i, _ ->
@@ -253,7 +254,7 @@ private fun OverlayApp(context: Context) {
                                 }
                             }
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp)).background(Surface1).padding(horizontal = 5.dp, vertical = 5.dp),
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp)).background(Surface2).padding(horizontal = 5.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box {
@@ -271,7 +272,7 @@ private fun OverlayApp(context: Context) {
                                     cursorBrush = androidx.compose.ui.graphics.SolidColor(MainText),
                                     decorationBox = { inner ->
                                         Box {
-                                            if (input.isEmpty()) Text(tr("Message OverlayAI", "Сообщение OverlayAI"), color = MutedText, fontSize = 15.sp)
+                                            if (input.isEmpty()) Text(tr("Чем могу помочь?", "Чем могу помочь?"), color = MutedText, fontSize = 15.sp)
                                             inner()
                                         }
                                     }
@@ -357,7 +358,7 @@ private fun OverlayApp(context: Context) {
             if (drawer) {
                 Row(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .58f))) {
                     Column(
-                        Modifier.fillMaxHeight().fillMaxWidth(.86f).background(AppBg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
+                        Modifier.fillMaxHeight().fillMaxWidth(.86f).background(DrawerBg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("OverlayAI", color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -451,15 +452,15 @@ private fun OverlayApp(context: Context) {
 
 @Composable
 private fun RoundIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, filled: Boolean = false, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(42.dp).clip(CircleShape).background(if (filled) Color(0xFFE7E7E8) else Color.Transparent)) {
-        Icon(icon, description, tint = if (filled) AppBg else MainText, modifier = Modifier.size(21.dp))
+    IconButton(onClick = onClick, modifier = Modifier.size(42.dp).clip(CircleShape).background(if (filled) SendBlue else Color(0xFF242424))) {
+        Icon(icon, description, tint = MainText, modifier = Modifier.size(21.dp))
     }
 }
 
 @Composable
 private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(Modifier.clip(RoundedCornerShape(18.dp)).background(if (selected) Surface3 else Color.Transparent).clickable { onClick() }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (label == "Thinking") Icon(Icons.Default.AutoAwesome, null, tint = if (selected) MainText else MutedText, modifier = Modifier.size(14.dp))
+        Icon(if (label == "Thinking") Icons.Default.Psychology else Icons.Default.Bolt, null, tint = if (selected) MainText else MutedText, modifier = Modifier.size(14.dp))
         Text(label, color = if (selected) MainText else MutedText, fontSize = 12.sp, modifier = Modifier.padding(start = if (label == "Thinking") 5.dp else 0.dp))
     }
 }
