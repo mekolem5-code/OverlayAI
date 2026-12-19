@@ -205,6 +205,15 @@ private fun OverlayApp(context: Context) {
         }
     }
 
+    LaunchedEffect(Unit) {
+        if (!prefs.getString("supabase_refresh_token", null).isNullOrBlank()) {
+            val restored = withContext(Dispatchers.IO) { SupabaseAuth.refreshSession(context) }
+            if (!restored && prefs.getString("supabase_refresh_token", null).isNullOrBlank()) {
+                authUserEmail = ""
+            }
+        }
+    }
+
     BackHandler(drawer || page != "chat") {
         if (drawer) drawer = false else page = when (page) {
             "authEmail" -> "authWelcome"
