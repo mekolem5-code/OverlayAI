@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.Shapes
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,7 +145,15 @@ private fun OverlayApp(context: Context) {
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
+    MaterialTheme(
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(50.dp),
+            small = RoundedCornerShape(50.dp),
+            medium = RoundedCornerShape(50.dp),
+            large = RoundedCornerShape(50.dp),
+            extraLarge = RoundedCornerShape(50.dp)
+        ),
+        colorScheme = darkColorScheme(
         primary = Color(0xFFE7E7E8),
         onPrimary = Color(0xFF202123),
         background = AppBg,
@@ -415,7 +424,7 @@ private fun OverlayApp(context: Context) {
             if (drawer) {
                 Row(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .58f))) {
                     Column(
-                        Modifier.fillMaxHeight().fillMaxWidth(.86f).background(DrawerBg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
+                        Modifier.fillMaxHeight().fillMaxWidth(.86f).clip(RoundedCornerShape(topEnd = 36.dp, bottomEnd = 36.dp)).background(DrawerBg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("OverlayAI", color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
