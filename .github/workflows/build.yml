@@ -88,6 +88,8 @@ jobs:
         shell: bash
         env:
           PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
