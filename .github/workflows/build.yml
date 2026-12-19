@@ -18,7 +18,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Recover source and update Settings
+      - name: Extract project and update Settings
         shell: bash
         run: |
           set -euo pipefail
@@ -26,46 +26,22 @@ jobs:
           # Распаковываем Android-проект из ZIP в корень репозитория.
           unzip -o OverlayAI.zip
 
-          PREVIOUS_COMMIT="$(git rev-parse HEAD^ 2>/dev/null || true)"
-          if [ -z "$PREVIOUS_COMMIT" ]; then
-            echo "::error::Previous workflow commit was not found in Git history."
+          PROJECT_DIR="OverlayAI"
+          if [ ! -f "$PROJECT_DIR/settings.gradle.kts" ] && [ ! -f "$PROJECT_DIR/settings.gradle" ]; then
+            echo "::error::Gradle project was not found at OverlayAI/ after extracting OverlayAI.zip."
+            echo "Archive contents:"
+            unzip -l OverlayAI.zip | head -40
             exit 1
           fi
-
-          OLD_WORKFLOW=""
-          while IFS= read -r candidate; do
-            if git show "$PREVIOUS_COMMIT:$candidate" 2>/dev/null | grep -q "name: Build OverlayAI APK"; then
-              OLD_WORKFLOW="$candidate"
-              break
-            fi
-          done < <(git ls-tree -r --name-only "$PREVIOUS_COMMIT" .github/workflows)
-
-          if [ -z "$OLD_WORKFLOW" ]; then
-            echo "::error::Could not find the previous OverlayAI workflow."
-            exit 1
-          fi
-
-          mkdir -p OverlayAI/app/src/main/java/com/overlayai/app
-          git show "$PREVIOUS_COMMIT:$OLD_WORKFLOW" > /tmp/previous-build.yml
 
           python3 - <<'PY'
           from pathlib import Path
-          import re
-
-          old = Path("/tmp/previous-build.yml").read_text(encoding="utf-8")
-          match = re.search(
-              r"cat\s*>\s*OverlayAI/app/src/main/java/com/overlayai/app/MainActivity\.kt\s*<<'EOF'\s*\n(.*?)\n\s*EOF",
-              old, re.S
-          )
-          if not match:
-              raise SystemExit("Could not extract MainActivity.kt from the previous workflow.")
-          lines = match.group(1).splitlines()
-          source = "\n".join(lines) + "\n"
-          Path("OverlayAI/app/src/main/java/com/overlayai/app/MainActivity.kt").write_text(source, encoding="utf-8")
-          print("Recovered the complete existing MainActivity.kt.")
 
           path = Path("OverlayAI/app/src/main/java/com/overlayai/app/MainActivity.kt")
+          if not path.exists():
+              raise SystemExit("MainActivity.kt was not found inside OverlayAI.zip.")
           s = path.read_text(encoding="utf-8")
+          print("Using MainActivity.kt directly from OverlayAI.zip.")
 
           # Charcoal background.
           s = s.replace(
