@@ -49,7 +49,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 private val AppBg = Color(0xFF000000)
-private val DrawerBg = Color(0xFF303030)
+private val DrawerBg = Color(0xFF202020)
 private val Surface1 = Color(0xFF111111)
 private val Surface2 = Color(0xFF242424)
 private val Surface3 = Color(0xFF383838)
@@ -163,10 +163,19 @@ private fun OverlayApp(context: Context) {
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && attachments.size < 10) attachments = attachments + uri.toString()
     }
-    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            avatarUri = uri.toString()
-            prefs.edit().putString("avatar", uri.toString()).apply()
+            runCatching {
+                val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                if (bitmap != null) {
+                    context.openFileOutput("profile_avatar.png", Context.MODE_PRIVATE).use { output ->
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)
+                    }
+                    val savedAvatar = Uri.fromFile(context.getFileStreamPath("profile_avatar.png")).toString()
+                    avatarUri = savedAvatar
+                    prefs.edit().putString("avatar", savedAvatar).apply()
+                }
+            }
         }
     }
 
@@ -538,19 +547,24 @@ private fun OverlayApp(context: Context) {
                         Modifier.fillMaxHeight().fillMaxWidth(.86f).clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)).background(DrawerBg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { page = "account"; drawer = false }.padding(horizontal = 4.dp, vertical = 8.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AvatarView(avatarUri, username, 40.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Text(username, color = MainText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Icon(Icons.Default.ChevronRight, null, tint = MutedText, modifier = Modifier.size(22.dp))
+                            Row(
+                                Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable { page = "account"; drawer = false }.padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AvatarView(avatarUri, username, 40.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Text(username, color = MainText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Icon(Icons.Default.ChevronRight, tr("Open settings", "Открыть настройки"), tint = MutedText, modifier = Modifier.size(22.dp).clip(CircleShape).clickable { page = "settings"; drawer = false }.padding(2.dp))
                         }
                         Spacer(Modifier.height(15.dp))
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Search, null, tint = MutedText, modifier = Modifier.size(19.dp))
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF303030)).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Search, null, tint = Color(0xFFD6D6D6), modifier = Modifier.size(19.dp))
                             BasicTextField(search, { search = it }, Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 13.dp), textStyle = androidx.compose.ui.text.TextStyle(color = MainText, fontSize = 14.sp), decorationBox = { inner ->
-                                Box { if (search.isEmpty()) Text("Search", color = MutedText); inner() }
+                                Box { if (search.isEmpty()) Text("Search", color = Color(0xFFD6D6D6)); inner() }
                             })
                         }
                         Spacer(Modifier.height(14.dp))
@@ -582,13 +596,7 @@ private fun OverlayApp(context: Context) {
                                 }
                             }
                         }
-                        HorizontalDivider(color = Surface3)
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { page = "settings"; drawer = false }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Settings, null, tint = MutedText)
-                            Spacer(Modifier.width(12.dp))
-                            Text(tr("Settings", "Настройки"), color = MainText, fontSize = 14.sp)
-                        }
+
                     }
                     Box(Modifier.fillMaxSize().clickable { drawer = false })
                 }
@@ -927,7 +935,9 @@ private fun AvatarView(uri: String?, username: String, size: androidx.compose.ui
     val context = LocalContext.current
     val bitmap = remember(uri) {
         if (uri.isNullOrBlank()) null else runCatching {
-            context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) }
+            val parsed = Uri.parse(uri)
+            if (parsed.scheme == "file") BitmapFactory.decodeFile(parsed.path)
+            else context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it) }
         }.getOrNull()
     }
     Box(Modifier.size(size).clip(CircleShape).background(Surface3), contentAlignment = Alignment.Center) {
