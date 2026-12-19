@@ -57,6 +57,9 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val AppBg = Color(0xFF000000)
 private val DrawerBg = Color(0xFF202020)
@@ -126,6 +129,9 @@ private fun OverlayApp(context: Context) {
     var authConfirmPassword by remember { mutableStateOf("") }
     var authIsLogin by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf("") }
+    var authLoading by remember { mutableStateOf(false) }
+    var authUserEmail by remember { mutableStateOf(prefs.getString("auth_email", "") ?: "") }
+    val authScope = rememberCoroutineScope()
     var drawer by remember { mutableStateOf(false) }
     var currentId by remember { mutableStateOf<String?>(null) }
     var input by remember { mutableStateOf("") }
@@ -228,7 +234,7 @@ private fun OverlayApp(context: Context) {
             Crossfade(targetState = page, animationSpec = tween(220), label = "page-transition") { targetPage ->
             when (targetPage) {
                 "authWelcome" -> AuthWelcomePage(
-                    onGoogle = { notice = tr("Google sign-in will be activated after connecting the authentication service.", "Вход через Google заработает после подключения сервиса авторизации.") },
+                    onGoogle = { notice = tr("Google sign-in needs a separate Google OAuth setup in Supabase.", "Для входа через Google нужна отдельная настройка Google OAuth в Supabase.") },
                     onEmail = { authIsLogin = false; authError = ""; page = "authEmail" },
                     onLogin = { authIsLogin = true; authError = ""; page = "authEmail" },
                     onSkip = {
@@ -249,12 +255,35 @@ private fun OverlayApp(context: Context) {
                     error = authError,
                     onBack = { page = "authWelcome" },
                     onSwitchMode = { authIsLogin = !authIsLogin; authError = "" },
+                    loading = authLoading,
                     onSubmit = {
-                        authError = when {
+                        val validationError = when {
                             !android.util.Patterns.EMAIL_ADDRESS.matcher(authEmail.trim()).matches() -> tr("Enter a valid email address.", "Введите корректный адрес электронной почты.")
                             authPassword.length < 8 -> tr("Password must be at least 8 characters.", "Пароль должен содержать минимум 8 символов.")
                             !authIsLogin && authPassword != authConfirmPassword -> tr("Passwords do not match.", "Пароли не совпадают.")
-                            else -> tr("The registration service is not connected yet. Your account has not been created.", "Сервис регистрации пока не подключён. Аккаунт ещё не создан.")
+                            else -> ""
+                        }
+                        if (validationError.isNotEmpty()) {
+                            authError = validationError
+                        } else if (!authLoading) {
+                            authLoading = true
+                            authError = ""
+                            authScope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    if (authIsLogin) SupabaseAuth.signIn(context, authEmail.trim(), authPassword)
+                                    else SupabaseAuth.signUp(context, authEmail.trim(), authPassword)
+                                }
+                                authLoading = false
+                                authError = result.message
+                                if (result.signedIn) {
+                                    authUserEmail = result.email.ifBlank { authEmail.trim() }
+                                    prefs.edit().putString("auth_email", authUserEmail).putBoolean("auth_intro_done", true).apply()
+                                    authError = ""
+                                    authPassword = ""
+                                    authConfirmPassword = ""
+                                    page = "chat"
+                                }
+                            }
                         }
                     }
                 )
@@ -514,6 +543,7 @@ private fun OverlayApp(context: Context) {
                 "account" -> AccountPage(
                     tr = ::tr,
                     username = username,
+                    email = authUserEmail,
                     avatarUri = avatarUri,
                     onBack = { page = "settings" },
                     onAvatar = { avatarPicker.launch(arrayOf("image/*")) },
@@ -714,7 +744,15 @@ private fun OverlayApp(context: Context) {
                     onDismissRequest = { showLogout = false },
                     title = { Text(tr("Log out", "Выйти")) },
                     text = { Text(tr("Sign-in is not enabled in this preview.", "Вход в аккаунт пока не подключён.")) },
-                    confirmButton = { TextButton(onClick = { showLogout = false }) { Text("OK") } },
+                    confirmButton = { TextButton(onClick = {
+                        SupabaseAuth.signOut(context)
+                        authUserEmail = ""
+                        prefs.edit().remove("auth_email").putBoolean("auth_intro_done", false).apply()
+                        authPassword = ""
+                        authConfirmPassword = ""
+                        showLogout = false
+                        page = "authWelcome"
+                    }) { Text(tr("Log out", "Выйти")) } },
                     containerColor = Surface2
                 )
             }
@@ -1046,6 +1084,7 @@ private fun AuthEmailPage(
     confirmPassword: String,
     onConfirmPasswordChange: (String) -> Unit,
     error: String,
+    loading: Boolean,
     onBack: () -> Unit,
     onSwitchMode: () -> Unit,
     onSubmit: () -> Unit
@@ -1118,11 +1157,11 @@ private fun AuthEmailPage(
         }
         Spacer(Modifier.height(22.dp))
         Button(
-            onClick = onSubmit, modifier = Modifier.fillMaxWidth().height(54.dp),
+            onClick = onSubmit, enabled = !loading, modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(28.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE7E7E8), contentColor = AppBg)
         ) {
-            Text(if (isLogin) tr("Sign in", "Войти") else tr("Create account", "Создать аккаунт"), fontWeight = FontWeight.SemiBold)
+            Text(if (loading) tr("Please wait...", "Подождите...") else if (isLogin) tr("Sign in", "Войти") else tr("Create account", "Создать аккаунт"), fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(16.dp))
         TextButton(onClick = onSwitchMode) {
@@ -1142,7 +1181,7 @@ private fun AuthEmailPage(
 }
 
 @Composable
-private fun AccountPage(tr: (String, String) -> String, username: String, avatarUri: String?, onBack: () -> Unit, onAvatar: () -> Unit, onRename: () -> Unit) {
+private fun AccountPage(tr: (String, String) -> String, username: String, email: String, avatarUri: String?, onBack: () -> Unit, onAvatar: () -> Unit, onRename: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
         PageHeader(tr("Account", "Аккаунт"), onBack)
         Spacer(Modifier.height(38.dp))
@@ -1157,7 +1196,7 @@ private fun AccountPage(tr: (String, String) -> String, username: String, avatar
             Row(Modifier.fillMaxWidth().padding(vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Email", "Электронная почта"), color = MainText, fontSize = 14.sp)
                 Spacer(Modifier.weight(1f))
-                Text("******@gmail.com", color = MutedText, fontSize = 13.sp)
+                Text(email.ifBlank { tr("Not signed in", "Не выполнен вход") }, color = MutedText, fontSize = 13.sp)
             }
             HorizontalDivider(color = Surface3.copy(alpha = .5f))
             Row(Modifier.fillMaxWidth().clickable { onRename() }.padding(vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
