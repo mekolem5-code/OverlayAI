@@ -1,6 +1,7 @@
 package com.overlayai.app
 
 import android.content.Context
+import android.net.Uri
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -55,7 +56,8 @@ object SupabaseAuth {
     fun signUp(context: Context, email: String, password: String): SupabaseAuthResult {
         configError()?.let { return SupabaseAuthResult(false, it) }
         return try {
-            val (code, json) = request("/auth/v1/signup", JSONObject().put("email", email).put("password", password))
+            val redirectUrl = Uri.encode("overlayai://auth-callback")
+            val (code, json) = request("/auth/v1/signup?redirect_to=$redirectUrl", JSONObject().put("email", email).put("password", password))
             if (code !in 200..299) return SupabaseAuthResult(false, errorMessage(json))
             if (json.optString("access_token").isNotBlank()) {
                 saveSession(context, json, email)
@@ -65,6 +67,21 @@ object SupabaseAuth {
             }
         } catch (e: Exception) {
             SupabaseAuthResult(false, e.message ?: "Could not connect to Supabase. Check your internet connection.")
+        }
+    }
+
+    fun handleEmailConfirmation(context: Context, uri: Uri?) {
+        if (uri == null || uri.scheme != "overlayai" || uri.host != "auth-callback") return
+        val fragment = uri.fragment ?: return
+        val params = Uri.parse("https://overlayai.invalid/?$fragment")
+        val accessToken = params.getQueryParameter("access_token").orEmpty()
+        val refreshToken = params.getQueryParameter("refresh_token").orEmpty()
+        if (accessToken.isNotBlank() && refreshToken.isNotBlank()) {
+            val prefs = context.getSharedPreferences("overlayai", Context.MODE_PRIVATE)
+            prefs.edit()
+                .putString("supabase_access_token", accessToken)
+                .putString("supabase_refresh_token", refreshToken)
+                .apply()
         }
     }
 
