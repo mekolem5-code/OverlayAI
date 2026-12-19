@@ -66,6 +66,7 @@ jobs:
 
           private val bg = Color(0xFF000000)
           private val panel = Color(0xFF232426)
+          private val modelColor = Color(0xFF292929)
           private val blue = Color(0xFF183B85)
           private val white = Color.White
 
@@ -155,9 +156,13 @@ jobs:
                   colorScheme = darkColorScheme(
                       primary = blue,
                       background = bg,
-                      surface = panel,
+                      surface = modelColor,
+                      surfaceTint = modelColor,
                       onBackground = white,
                       onSurface = white
+                  ),
+                  shapes = Shapes(
+                      extraSmall = RoundedCornerShape(28.dp)
                   )
               ) {
                   Box(
@@ -193,7 +198,7 @@ jobs:
                                       Surface(
                                           onClick = { modelMenu = !modelMenu },
                                           shape = RoundedCornerShape(50),
-                                          color = Color(0xFF292929)
+                                          color = modelColor
                                       ) {
                                           Row(
                                               modifier = Modifier.padding(
