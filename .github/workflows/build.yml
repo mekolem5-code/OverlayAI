@@ -50,6 +50,7 @@ jobs:
           import androidx.compose.ui.text.font.FontWeight
           import androidx.compose.ui.unit.dp
           import androidx.compose.ui.unit.sp
+          import androidx.compose.foundation.layout.statusBarsPadding
           import org.json.JSONArray
           import org.json.JSONObject
           import java.util.UUID
@@ -168,6 +169,7 @@ jobs:
                           Column(
                               Modifier
                                   .fillMaxSize()
+                                  .statusBarsPadding()
                                   .imePadding()
                                   .navigationBarsPadding()
                                   .padding(horizontal = 12.dp)
@@ -220,12 +222,7 @@ jobs:
                                       DropdownMenu(
                                           expanded = modelMenu,
                                           onDismissRequest = { modelMenu = false },
-                                          modifier = Modifier
-                                              .background(
-                                                  Color(0xFF292929),
-                                                  RoundedCornerShape(20.dp)
-                                              )
-                                              .width(190.dp)
+                                          modifier = Modifier.width(190.dp)
                                       ) {
                                           listOf("Default", "GPT", "Claude", "Gemini").forEach { m ->
                                               DropdownMenuItem(
