@@ -71,7 +71,7 @@ private val MainText = Color(0xFFF4F4F5)
 private val MutedText = Color(0xFFA5A6AA)
 private val Danger = Color(0xFFDF6268)
 
-private data class ChatItem(val id: String, val messages: List<String>, val title: String = "", val pinned: Boolean = false, val createdAt: Long = System.currentTimeMillis())
+private data class ChatItem(val id: String, val messages: List<String>, val title: String = "", val pinned: Boolean = false, val createdAt: Long = System.currentTimeMillis(), val updatedAt: Long = System.currentTimeMillis())
 
 private const val VERSION_MARKER = "[[OVERLAYAI_VERSIONS]]"
 private fun messageVersions(raw: String): List<String> {
@@ -111,15 +111,35 @@ private fun OverlayApp(context: Context) {
             (0 until a.length()).map { i ->
                 val o = a.getJSONObject(i)
                 val m = o.getJSONArray("messages")
-                ChatItem(o.getString("id"), (0 until m.length()).map { m.getString(it) }.filter { it.startsWith("U|") }, o.optString("title", ""), o.optBoolean("pinned", false), o.optLong("createdAt", System.currentTimeMillis()))
+                ChatItem(o.getString("id"), (0 until m.length()).map { m.getString(it) }.filter { it.startsWith("U|") }, o.optString("title", ""), o.optBoolean("pinned", false), o.optLong("createdAt", System.currentTimeMillis()), o.optLong("updatedAt", o.optLong("createdAt", System.currentTimeMillis())))
             }
         }.getOrDefault(emptyList()))
     }
-    fun saveChats(next: List<ChatItem>) {
+    val cloudSyncMutex = remember { kotlinx.coroutines.sync.Mutex() }
+    fun writeLocalChats(next: List<ChatItem>) {
         chats = next
         val a = JSONArray()
-        next.forEach { chat -> a.put(JSONObject().put("id", chat.id).put("messages", JSONArray(chat.messages)).put("title", chat.title).put("pinned", chat.pinned).put("createdAt", chat.createdAt)) }
+        next.forEach { chat -> a.put(JSONObject().put("id", chat.id).put("messages", JSONArray(chat.messages)).put("title", chat.title).put("pinned", chat.pinned).put("createdAt", chat.createdAt).put("updatedAt", chat.updatedAt)) }
         prefs.edit().putString("chats", a.toString()).apply()
+    }
+    fun saveChats(next: List<ChatItem>) {
+        val removedIds = chats.map { it.id }.toSet() - next.map { it.id }.toSet()
+        val stamped = next.map { chat ->
+            val previous = chats.firstOrNull { it.id == chat.id }
+            if (previous == null || previous != chat) chat.copy(updatedAt = System.currentTimeMillis()) else chat
+        }
+        writeLocalChats(stamped)
+        if (!prefs.getString("supabase_access_token", null).isNullOrBlank()) {
+            authScope.launch {
+                cloudSyncMutex.lock()
+                try {
+                    val merged = withContext(Dispatchers.IO) { SupabaseChats.sync(context, stamped, removedIds) }
+                    if (merged != null) writeLocalChats(merged)
+                } finally {
+                    cloudSyncMutex.unlock()
+                }
+            }
+        }
     }
 
     val existingInstall = remember { prefs.contains("chats") || prefs.contains("username") || prefs.contains("model") }
@@ -211,6 +231,14 @@ private fun OverlayApp(context: Context) {
             val restored = withContext(Dispatchers.IO) { SupabaseAuth.refreshSession(context) }
             if (!restored && prefs.getString("supabase_refresh_token", null).isNullOrBlank()) {
                 authUserEmail = ""
+            } else if (restored) {
+                cloudSyncMutex.lock()
+                try {
+                    val merged = withContext(Dispatchers.IO) { SupabaseChats.sync(context, chats) }
+                    if (merged != null) writeLocalChats(merged)
+                } finally {
+                    cloudSyncMutex.unlock()
+                }
             }
         }
     }
@@ -291,6 +319,13 @@ private fun OverlayApp(context: Context) {
                                     authError = ""
                                     authPassword = ""
                                     authConfirmPassword = ""
+                                    cloudSyncMutex.lock()
+                                    try {
+                                        val merged = withContext(Dispatchers.IO) { SupabaseChats.sync(context, chats) }
+                                        if (merged != null) writeLocalChats(merged)
+                                    } finally {
+                                        cloudSyncMutex.unlock()
+                                    }
                                     page = "chat"
                                 }
                             }
