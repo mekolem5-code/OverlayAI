@@ -1,12 +1,15 @@
 package com.overlayai.app
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,6 +25,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +85,7 @@ private fun OverlayApp(context: Context) {
     var mode by remember { mutableStateOf(prefs.getString("mode", "Fast") ?: "Fast") }
     var language by remember { mutableStateOf(prefs.getString("language", "English") ?: "English") }
     var username by remember { mutableStateOf(prefs.getString("username", "User") ?: "User") }
+    var avatarUri by remember { mutableStateOf(prefs.getString("avatar", null)) }
     var renameText by remember { mutableStateOf(username) }
     var attachments by remember { mutableStateOf(listOf<String>()) }
     var showAttach by remember { mutableStateOf(false) }
@@ -91,7 +97,7 @@ private fun OverlayApp(context: Context) {
     var selectedVersions by remember { mutableStateOf(mapOf<String, Int>()) }
     var notice by remember { mutableStateOf("") }
 
-    val isRu = language == "Русский"
+    val isRu = language == "Russian"
     fun tr(en: String, ru: String) = if (isRu) ru else en
     fun newChat() {
         currentId = null
@@ -114,7 +120,10 @@ private fun OverlayApp(context: Context) {
         if (uri != null && attachments.size < 10) attachments = attachments + uri.toString()
     }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) prefs.edit().putString("avatar", uri.toString()).apply()
+        if (uri != null) {
+            avatarUri = uri.toString()
+            prefs.edit().putString("avatar", uri.toString()).apply()
+        }
     }
 
     BackHandler(drawer || page != "chat") {
@@ -301,6 +310,8 @@ private fun OverlayApp(context: Context) {
                 "settings" -> SettingsPage(
                     tr = ::tr,
                     username = username,
+                    avatarUri = avatarUri,
+                    language = if (isRu) "Russian" else "English",
                     onBack = { page = "chat" },
                     onAccount = { page = "account" },
                     onLanguage = { page = "language" },
@@ -313,6 +324,7 @@ private fun OverlayApp(context: Context) {
                 "account" -> AccountPage(
                     tr = ::tr,
                     username = username,
+                    avatarUri = avatarUri,
                     onBack = { page = "settings" },
                     onAvatar = { avatarPicker.launch("image/*") },
                     onRename = { renameText = username; page = "rename" }
@@ -327,7 +339,7 @@ private fun OverlayApp(context: Context) {
                     }
                 }
                 "language" -> SimplePage(tr("Language", "Язык"), { page = "settings" }) {
-                    listOf("English", "Русский").forEach { option ->
+                    listOf("English", "Russian").forEach { option ->
                         SelectRow(option, if (language == option) "✓" else "") {
                             language = option
                             prefs.edit().putString("language", option).apply()
@@ -382,9 +394,7 @@ private fun OverlayApp(context: Context) {
                         HorizontalDivider(color = Surface3)
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Surface1).clickable { page = "account"; drawer = false }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(38.dp).clip(CircleShape).background(Surface3), contentAlignment = Alignment.Center) {
-                                Text(username.take(1).uppercase(), color = MainText, fontWeight = FontWeight.Bold)
-                            }
+                            AvatarView(avatarUri, username, 38.dp)
                             Spacer(Modifier.width(11.dp))
                             Text(username, color = MainText, fontSize = 15.sp, modifier = Modifier.weight(1f))
                             Icon(Icons.Default.ChevronRight, null, tint = MutedText)
@@ -458,6 +468,8 @@ private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun SettingsPage(
     tr: (String, String) -> String,
     username: String,
+    avatarUri: String?,
+    language: String,
     onBack: () -> Unit,
     onAccount: () -> Unit,
     onLanguage: () -> Unit,
@@ -471,7 +483,7 @@ private fun SettingsPage(
         PageHeader(tr("Settings", "Настройки"), onBack)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Surface1).clickable { onAccount() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(46.dp).clip(CircleShape).background(Surface3), contentAlignment = Alignment.Center) { Text(username.take(1).uppercase(), color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            AvatarView(null, username, 46.dp)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text(username, color = MainText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -482,11 +494,11 @@ private fun SettingsPage(
         Spacer(Modifier.height(28.dp))
         Text(tr("App", "Приложение"), color = MutedText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Surface1).padding(horizontal = 14.dp)) {
-            SettingsRow(Icons.Default.Language, tr("Language", "Язык"), "›", onLanguage)
+            SettingsRow(Icons.Default.Language, tr("Language", "Язык"), language, onLanguage)
             HorizontalDivider(color = Surface3.copy(alpha = .5f))
             SettingsRow(Icons.Default.WbSunny, tr("Theme", "Тема"), "Dark", onTheme)
             HorizontalDivider(color = Surface3.copy(alpha = .5f))
-            SettingsRow(Icons.Default.Tune, tr("Model", "Модель"), "›", onModel)
+            SettingsRow(Icons.Default.Menu, tr("Model", "Модель"), "›", onModel)
         }
         Spacer(Modifier.height(18.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Surface1).padding(horizontal = 14.dp)) {
@@ -500,14 +512,12 @@ private fun SettingsPage(
 }
 
 @Composable
-private fun AccountPage(tr: (String, String) -> String, username: String, onBack: () -> Unit, onAvatar: () -> Unit, onRename: () -> Unit) {
+private fun AccountPage(tr: (String, String) -> String, username: String, avatarUri: String?, onBack: () -> Unit, onAvatar: () -> Unit, onRename: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
         PageHeader(tr("Account", "Аккаунт"), onBack)
         Spacer(Modifier.height(38.dp))
         Box(Modifier.align(Alignment.CenterHorizontally).size(112.dp)) {
-            Box(Modifier.fillMaxSize().clip(CircleShape).background(Surface2), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Person, null, tint = MutedText, modifier = Modifier.size(54.dp))
-            }
+            AvatarView(avatarUri, username, 112.dp)
             Box(Modifier.align(Alignment.BottomEnd).size(34.dp).clip(CircleShape).background(Color(0xFFE7E7E8)).clickable { onAvatar() }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.Add, tr("Choose avatar", "Выбрать аватар"), tint = AppBg, modifier = Modifier.size(21.dp))
             }
@@ -517,7 +527,7 @@ private fun AccountPage(tr: (String, String) -> String, username: String, onBack
             Row(Modifier.fillMaxWidth().padding(vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Email", "Электронная почта"), color = MainText, fontSize = 14.sp)
                 Spacer(Modifier.weight(1f))
-                Text("user@example.com", color = MutedText, fontSize = 13.sp)
+                Text("******@gmail.com", color = MutedText, fontSize = 13.sp)
             }
             HorizontalDivider(color = Surface3.copy(alpha = .5f))
             Row(Modifier.fillMaxWidth().clickable { onRename() }.padding(vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -554,7 +564,7 @@ private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, l
         Icon(icon, null, tint = if (danger) Danger else MainText, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(13.dp))
         Text(label, color = if (danger) Danger else MainText, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        if (value.isNotEmpty()) Text(value, color = MutedText, fontSize = 13.sp)
+        if (value.isNotEmpty() && value != "›") Text(value, color = MutedText, fontSize = 13.sp)
         if (value == "›") Icon(Icons.Default.ChevronRight, null, tint = MutedText, modifier = Modifier.size(18.dp))
     }
 }
@@ -571,5 +581,23 @@ private fun SelectRow(label: String, trailing: String, onClick: () -> Unit) {
 private fun PrimaryButton(label: String, onClick: () -> Unit) {
     Button(onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE7E7E8), contentColor = AppBg), shape = RoundedCornerShape(15.dp)) {
         Text(label, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+
+@Composable
+private fun AvatarView(uri: String?, username: String, size: androidx.compose.ui.unit.Dp) {
+    val context = LocalContext.current
+    val bitmap = remember(uri) {
+        if (uri.isNullOrBlank()) null else runCatching {
+            context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+    }
+    Box(Modifier.size(size).clip(CircleShape).background(Surface3), contentAlignment = Alignment.Center) {
+        if (bitmap != null) {
+            Image(bitmap.asImageBitmap(), contentDescription = "Avatar", modifier = Modifier.fillMaxSize())
+        } else {
+            Text(username.take(1).uppercase(), color = MainText, fontSize = (size.value * .38f).sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
