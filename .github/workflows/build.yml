@@ -160,9 +160,6 @@ jobs:
                       surfaceTint = modelColor,
                       onBackground = white,
                       onSurface = white
-                  ),
-                  shapes = Shapes(
-                      extraSmall = RoundedCornerShape(28.dp)
                   )
               ) {
                   Box(
@@ -224,40 +221,44 @@ jobs:
                                           }
                                       }
 
-                                      DropdownMenu(
-                                          expanded = modelMenu,
-                                          onDismissRequest = { modelMenu = false },
-                                          modifier = Modifier.width(190.dp)
-                                      ) {
-                                          listOf("Default", "GPT", "Claude", "Gemini").forEach { m ->
-                                              DropdownMenuItem(
-                                                  text = {
-                                                      Row(
-                                                          modifier = Modifier.fillMaxWidth(),
-                                                          verticalAlignment = Alignment.CenterVertically
-                                                      ) {
-                                                          Text(
-                                                              m,
-                                                              color = white,
-                                                              fontSize = 15.sp
-                                                          )
-                                                          Spacer(Modifier.weight(1f))
-                                                          if (model == m) {
-                                                              Box(
-                                                                  Modifier
-                                                                      .size(6.dp)
-                                                                      .clip(CircleShape)
-                                                                      .background(white)
-                                                              )
+                                      if (modelMenu) {
+                                          Column(
+                                              modifier = Modifier
+                                                  .offset(y = 52.dp)
+                                                  .width(190.dp)
+                                                  .clip(RoundedCornerShape(28.dp))
+                                                  .background(modelColor)
+                                                  .padding(6.dp)
+                                          ) {
+                                              listOf("Default", "GPT", "Claude", "Gemini").forEach { m ->
+                                                  Row(
+                                                      modifier = Modifier
+                                                          .fillMaxWidth()
+                                                          .clip(RoundedCornerShape(22.dp))
+                                                          .clickable {
+                                                              model = m
+                                                              prefs.edit().putString("model", m).apply()
+                                                              modelMenu = false
                                                           }
+                                                          .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                      verticalAlignment = Alignment.CenterVertically
+                                                  ) {
+                                                      Text(
+                                                          m,
+                                                          color = white,
+                                                          fontSize = 15.sp
+                                                      )
+                                                      Spacer(Modifier.weight(1f))
+                                                      if (model == m) {
+                                                          Box(
+                                                              Modifier
+                                                                  .size(6.dp)
+                                                                  .clip(CircleShape)
+                                                                  .background(white)
+                                                          )
                                                       }
-                                                  },
-                                                  onClick = {
-                                                      model = m
-                                                      prefs.edit().putString("model", m).apply()
-                                                      modelMenu = false
                                                   }
-                                              )
+                                              }
                                           }
                                       }
                                   }
