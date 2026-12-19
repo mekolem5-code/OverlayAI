@@ -571,13 +571,13 @@ private fun OverlayApp(context: Context) {
                         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             if (pinnedChats.isNotEmpty()) {
                                 item { Text("Pin", color = MutedText, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 9.dp, top = 7.dp, bottom = 4.dp)) }
-                                items(pinnedChats, key = { it.id }) { chat -> ChatDrawerRow(chat, currentId == chat.id, tr("New chat", "Новый чат"), { currentId = chat.id; drawer = false }, { showChatMenu = chat.id }, { showChatMenu = chat.id }, { showChatMenu = null }, tr) }
+                                items(pinnedChats, key = { it.id }) { chat -> ChatDrawerRow(chat, currentId == chat.id, showChatMenu == chat.id, tr("New chat", "Новый чат"), { currentId = chat.id; drawer = false }, { showChatMenu = chat.id }, { saveChats(chats.map { if (it.id == chat.id) it.copy(pinned = !it.pinned) else it }); showChatMenu = null }, { chatRenameText = chat.title.ifBlank { chat.messages.firstOrNull()?.removePrefix("U|")?.substringBefore("\\n") ?: "" }; renamingChatId = chat.id; showChatMenu = null }, { saveChats(chats.filterNot { it.id == chat.id }); if (currentId == chat.id) currentId = null; showChatMenu = null }, { showChatMenu = null }, tr) }
                             }
                             groups.forEach { (label, itemsInGroup) ->
                                 if (itemsInGroup.isNotEmpty()) {
                                     item { Text(label, color = MutedText.copy(alpha = .78f), fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 9.dp, top = 12.dp, bottom = 4.dp)) }
                                     items(itemsInGroup, key = { it.id }) { chat ->
-                                        ChatDrawerRow(chat, currentId == chat.id, tr("New chat", "Новый чат"), { currentId = chat.id; drawer = false }, { showChatMenu = chat.id }, { showChatMenu = chat.id }, { showChatMenu = null }, tr)
+                                        ChatDrawerRow(chat, currentId == chat.id, showChatMenu == chat.id, tr("New chat", "Новый чат"), { currentId = chat.id; drawer = false }, { showChatMenu = chat.id }, { saveChats(chats.map { if (it.id == chat.id) it.copy(pinned = !it.pinned) else it }); showChatMenu = null }, { chatRenameText = chat.title.ifBlank { chat.messages.firstOrNull()?.removePrefix("U|")?.substringBefore("\\n") ?: "" }; renamingChatId = chat.id; showChatMenu = null }, { saveChats(chats.filterNot { it.id == chat.id }); if (currentId == chat.id) currentId = null; showChatMenu = null }, { showChatMenu = null }, tr)
                                     }
                                 }
                             }
@@ -692,14 +692,17 @@ private fun OverlayApp(context: Context) {
 private fun ChatDrawerRow(
     chat: ChatItem,
     selected: Boolean,
+    menuExpanded: Boolean,
     fallbackTitle: String,
     onOpen: () -> Unit,
     onLongPress: () -> Unit,
-    onMenuOpen: () -> Unit,
-    onMenuClose: () -> Unit,
+    onPin: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
     tr: (String, String) -> String
 ) {
-    val title = chat.title.ifBlank { chat.messages.firstOrNull()?.removePrefix("U|")?.substringBefore("\n")?.ifBlank { fallbackTitle } ?: fallbackTitle }
+    val title = chat.title.ifBlank { chat.messages.firstOrNull()?.removePrefix("U|")?.substringBefore("\\n")?.ifBlank { fallbackTitle } ?: fallbackTitle }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
             .background(if (selected) Color(0xFF242424) else Color.Transparent)
@@ -709,9 +712,22 @@ private fun ChatDrawerRow(
     ) {
         if (chat.pinned) Icon(Icons.Default.PushPin, null, tint = MutedText, modifier = Modifier.size(15.dp))
         Text(title, color = MainText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (chat.pinned) 7.dp else 0.dp))
-        Box {
-            Icon(Icons.Default.MoreHoriz, null, tint = MutedText, modifier = Modifier.clickable { onMenuOpen() }.padding(5.dp))
-            DropdownMenu(expanded = false, onDismissRequest = onMenuClose) {}
+        DropdownMenu(expanded = menuExpanded, onDismissRequest = onDismiss, modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF242424))) {
+            DropdownMenuItem(
+                leadingIcon = { Icon(Icons.Default.PushPin, null, tint = MainText) },
+                text = { Text(if (chat.pinned) "Unpin" else "Pin", color = MainText) },
+                onClick = onPin
+            )
+            DropdownMenuItem(
+                leadingIcon = { Icon(Icons.Default.Edit, null, tint = MainText) },
+                text = { Text(tr("Rename", "Переименовать"), color = MainText) },
+                onClick = onRename
+            )
+            DropdownMenuItem(
+                leadingIcon = { Icon(Icons.Default.DeleteOutline, null, tint = Danger) },
+                text = { Text(tr("Delete", "Удалить"), color = Danger) },
+                onClick = onDelete
+            )
         }
     }
 }
