@@ -21,19 +21,691 @@ jobs:
       - name: Extract project
         run: unzip -o OverlayAI.zip
 
-      - name: Show project config
+      - name: Update MainActivity
         run: |
-          echo "===== APP GRADLE ====="
-          cat OverlayAI/app/build.gradle.kts
+          cat > OverlayAI/app/src/main/java/com/overlayai/app/MainActivity.kt <<'EOF'
+          package com.overlayai.app
 
-          echo "===== ANDROID MANIFEST ====="
-          cat OverlayAI/app/src/main/AndroidManifest.xml
+          import android.os.Bundle
+          import android.content.Context
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.activity.compose.BackHandler
+          import androidx.activity.compose.rememberLauncherForActivityResult
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.compose.foundation.*
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.shape.CircleShape
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material.icons.Icons
+          import androidx.compose.material.icons.filled.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import java.util.UUID
 
-          echo "===== STYLES ====="
-          cat OverlayAI/app/src/main/res/values/styles.xml
+          data class Chat(val id: String, val messages: List<String>)
 
-          echo "===== MAIN ACTIVITY ====="
-          cat OverlayAI/app/src/main/java/com/overlayai/app/MainActivity.kt
+          class MainActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContent { OverlayApp(this) }
+              }
+          }
+
+          private val bg = Color(0xFF000000)
+          private val panel = Color(0xFF232426)
+          private val blue = Color(0xFF183B85)
+          private val white = Color.White
+
+          @Composable
+          fun OverlayApp(context: Context) {
+              val prefs = remember {
+                  context.getSharedPreferences("overlay", Context.MODE_PRIVATE)
+              }
+
+              var chats by remember {
+                  mutableStateOf(runCatching {
+                      val a = JSONArray(prefs.getString("chats", "[]"))
+                      (0 until a.length()).map { i ->
+                          val o = a.getJSONObject(i)
+                          val m = o.getJSONArray("messages")
+                          Chat(o.getString("id"), (0 until m.length()).map { m.getString(it) })
+                      }
+                  }.getOrDefault(emptyList()))
+              }
+
+              fun saveChats(value: List<Chat>) {
+                  chats = value
+                  val a = JSONArray()
+                  value.forEach { c ->
+                      a.put(JSONObject().put("id", c.id).put("messages", JSONArray(c.messages)))
+                  }
+                  prefs.edit().putString("chats", a.toString()).apply()
+              }
+
+              var screen by remember { mutableStateOf("chat") }
+              var drawer by remember { mutableStateOf(false) }
+              var current by remember { mutableStateOf<String?>(null) }
+              var input by remember { mutableStateOf("") }
+              var search by remember { mutableStateOf("") }
+              var attachMenu by remember { mutableStateOf(false) }
+              var modelMenu by remember { mutableStateOf(false) }
+              var model by remember {
+                  mutableStateOf(prefs.getString("model", "Default") ?: "Default")
+              }
+              var thinking by remember { mutableStateOf(prefs.getBoolean("thinking", false)) }
+              var memory by remember { mutableStateOf(prefs.getBoolean("memory", false)) }
+              var lang by remember {
+                  mutableStateOf(prefs.getString("lang", "English") ?: "English")
+              }
+              var name by remember {
+                  mutableStateOf(prefs.getString("name", "User") ?: "User")
+              }
+              var about by remember {
+                  mutableStateOf(prefs.getString("about", "") ?: "")
+              }
+              var instruction by remember {
+                  mutableStateOf(prefs.getString("instruction", "") ?: "")
+              }
+              var style by remember {
+                  mutableStateOf(prefs.getString("style", "Default") ?: "Default")
+              }
+              var enabled by remember { mutableStateOf(prefs.getBoolean("custom", true)) }
+              var confirm by remember { mutableStateOf(false) }
+              var attachment by remember { mutableStateOf("") }
+
+              val ru = lang == "Русский"
+              fun tr(en: String, rus: String) = if (ru) rus else en
+
+              val picker = rememberLauncherForActivityResult(
+                  ActivityResultContracts.GetContent()
+              ) { uri ->
+                  if (uri != null) attachment = uri.toString()
+              }
+
+              fun newChat() {
+                  current = null
+                  input = ""
+                  attachment = ""
+                  drawer = false
+                  screen = "chat"
+              }
+
+              BackHandler(drawer || screen != "chat" || modelMenu) {
+                  when {
+                      modelMenu -> modelMenu = false
+                      drawer -> drawer = false
+                      else -> screen = "chat"
+                  }
+              }
+
+              MaterialTheme(
+                  colorScheme = darkColorScheme(
+                      primary = blue,
+                      background = bg,
+                      surface = panel,
+                      onBackground = white,
+                      onSurface = white
+                  )
+              ) {
+                  Box(
+                      Modifier
+                          .fillMaxSize()
+                          .background(bg)
+                  ) {
+                      if (screen == "chat") {
+                          Column(
+                              Modifier
+                                  .fillMaxSize()
+                                  .imePadding()
+                                  .navigationBarsPadding()
+                                  .padding(horizontal = 12.dp)
+                          ) {
+                              Row(
+                                  modifier = Modifier
+                                      .fillMaxWidth()
+                                      .height(58.dp),
+                                  verticalAlignment = Alignment.CenterVertically
+                              ) {
+                                  IconButton(onClick = { drawer = true }) {
+                                      Icon(
+                                          Icons.Default.Menu,
+                                          contentDescription = "History",
+                                          tint = white,
+                                          modifier = Modifier.size(23.dp)
+                                      )
+                                  }
+
+                                  Box {
+                                      Surface(
+                                          onClick = { modelMenu = !modelMenu },
+                                          shape = RoundedCornerShape(50),
+                                          color = Color(0xFF292929)
+                                      ) {
+                                          Row(
+                                              modifier = Modifier.padding(
+                                                  horizontal = 16.dp,
+                                                  vertical = 9.dp
+                                              ),
+                                              verticalAlignment = Alignment.CenterVertically
+                                          ) {
+                                              Text(
+                                                  model,
+                                                  color = white,
+                                                  fontSize = 16.sp,
+                                                  fontWeight = FontWeight.Medium
+                                              )
+                                              Spacer(Modifier.width(7.dp))
+                                              Icon(
+                                                  if (modelMenu) Icons.Default.KeyboardArrowUp
+                                                  else Icons.Default.KeyboardArrowDown,
+                                                  contentDescription = "Models",
+                                                  tint = white,
+                                                  modifier = Modifier.size(19.dp)
+                                              )
+                                          }
+                                      }
+
+                                      DropdownMenu(
+                                          expanded = modelMenu,
+                                          onDismissRequest = { modelMenu = false },
+                                          modifier = Modifier
+                                              .background(
+                                                  Color(0xFF292929),
+                                                  RoundedCornerShape(20.dp)
+                                              )
+                                              .width(190.dp)
+                                      ) {
+                                          listOf("Default", "GPT", "Claude", "Gemini").forEach { m ->
+                                              DropdownMenuItem(
+                                                  text = {
+                                                      Row(
+                                                          modifier = Modifier.fillMaxWidth(),
+                                                          verticalAlignment = Alignment.CenterVertically
+                                                      ) {
+                                                          Text(
+                                                              m,
+                                                              color = white,
+                                                              fontSize = 15.sp
+                                                          )
+                                                          Spacer(Modifier.weight(1f))
+                                                          if (model == m) {
+                                                              Box(
+                                                                  Modifier
+                                                                      .size(6.dp)
+                                                                      .clip(CircleShape)
+                                                                      .background(white)
+                                                              )
+                                                          }
+                                                      }
+                                                  },
+                                                  onClick = {
+                                                      model = m
+                                                      prefs.edit().putString("model", m).apply()
+                                                      modelMenu = false
+                                                  }
+                                              )
+                                          }
+                                      }
+                                  }
+
+                                  Spacer(Modifier.weight(1f))
+
+                                  IconButton(onClick = { newChat() }) {
+                                      Icon(
+                                          Icons.Default.AddComment,
+                                          contentDescription = "New chat",
+                                          tint = white
+                                      )
+                                  }
+                              }
+
+                              val messages = chats.find { it.id == current }?.messages ?: emptyList()
+
+                              if (messages.isEmpty()) {
+                                  Box(
+                                      Modifier
+                                          .weight(1f)
+                                          .fillMaxWidth(),
+                                      contentAlignment = Alignment.Center
+                                  ) {
+                                      Text(
+                                          "Hello",
+                                          color = white,
+                                          fontSize = 30.sp,
+                                          fontWeight = FontWeight.SemiBold
+                                      )
+                                  }
+                              } else {
+                                  LazyColumn(
+                                      Modifier
+                                          .weight(1f)
+                                          .fillMaxWidth(),
+                                      verticalArrangement = Arrangement.spacedBy(10.dp),
+                                      contentPadding = PaddingValues(vertical = 12.dp)
+                                  ) {
+                                      items(messages) { msg ->
+                                          Row(
+                                              Modifier.fillMaxWidth(),
+                                              horizontalArrangement = Arrangement.End
+                                          ) {
+                                              Text(
+                                                  msg,
+                                                  Modifier
+                                                      .widthIn(max = 300.dp)
+                                                      .background(
+                                                          panel,
+                                                          RoundedCornerShape(18.dp)
+                                                      )
+                                                      .padding(14.dp),
+                                                  color = white,
+                                                  fontSize = 15.sp
+                                              )
+                                          }
+                                      }
+                                  }
+                              }
+
+                              if (attachment.isNotEmpty()) {
+                                  TextButton(onClick = { attachment = "" }) {
+                                      Text(
+                                          tr("Attachment ×", "Вложение ×"),
+                                          color = white
+                                      )
+                                  }
+                              }
+
+                              Row(
+                                  modifier = Modifier
+                                      .fillMaxWidth()
+                                      .padding(bottom = 8.dp)
+                                      .background(panel, RoundedCornerShape(30.dp))
+                                      .padding(horizontal = 5.dp, vertical = 5.dp),
+                                  verticalAlignment = Alignment.CenterVertically
+                              ) {
+                                  Box {
+                                      IconButton(onClick = { attachMenu = true }) {
+                                          Icon(
+                                              Icons.Default.Add,
+                                              contentDescription = "Attach",
+                                              tint = white,
+                                              modifier = Modifier.size(25.dp)
+                                          )
+                                      }
+
+                                      DropdownMenu(
+                                          expanded = attachMenu,
+                                          onDismissRequest = { attachMenu = false }
+                                      ) {
+                                          listOf(
+                                              tr("Gallery", "Галерея") to "image/*",
+                                              tr("File", "Файл") to "*/*",
+                                              tr("Video", "Видео") to "video/*"
+                                          ).forEach { (label, mime) ->
+                                              DropdownMenuItem(
+                                                  text = { Text(label) },
+                                                  onClick = {
+                                                      attachMenu = false
+                                                      picker.launch(mime)
+                                                  }
+                                              )
+                                          }
+
+                                          HorizontalDivider()
+
+                                          listOf(false, true).forEach { t ->
+                                              DropdownMenuItem(
+                                                  text = {
+                                                      Text(
+                                                          (if (t) tr("Thinking", "Размышление")
+                                                          else tr("Fast", "Быстрый")) +
+                                                          if (thinking == t) " ✓" else ""
+                                                      )
+                                                  },
+                                                  onClick = {
+                                                      thinking = t
+                                                      prefs.edit().putBoolean("thinking", t).apply()
+                                                      attachMenu = false
+                                                  }
+                                              )
+                                          }
+                                      }
+                                  }
+
+                                  TextField(
+                                      value = input,
+                                      onValueChange = { input = it },
+                                      modifier = Modifier.weight(1f),
+                                      placeholder = {
+                                          Text(
+                                              tr(
+                                                  "How can I help you today?",
+                                                  "Чем могу помочь?"
+                                              ),
+                                              color = Color(0xFF999999),
+                                              fontSize = 14.sp
+                                          )
+                                      },
+                                      colors = TextFieldDefaults.colors(
+                                          focusedContainerColor = Color.Transparent,
+                                          unfocusedContainerColor = Color.Transparent,
+                                          focusedIndicatorColor = Color.Transparent,
+                                          unfocusedIndicatorColor = Color.Transparent,
+                                          cursorColor = white,
+                                          focusedTextColor = white,
+                                          unfocusedTextColor = white
+                                      ),
+                                      maxLines = 4
+                                  )
+
+                                  IconButton(
+                                      onClick = {
+                                          if (input.isNotBlank() || attachment.isNotEmpty()) {
+                                              val id = current ?: UUID.randomUUID().toString()
+                                              val msg = input.trim() +
+                                                  if (attachment.isNotEmpty())
+                                                      "\n[Attachment: $attachment]" else ""
+                                              val old = chats.find { it.id == id }
+                                              val updated = Chat(
+                                                  id,
+                                                  (old?.messages ?: emptyList()) + msg
+                                              )
+                                              saveChats(
+                                                  listOf(updated) + chats.filter { it.id != id }
+                                              )
+                                              current = id
+                                              input = ""
+                                              attachment = ""
+                                          }
+                                      },
+                                      modifier = Modifier
+                                          .size(44.dp)
+                                          .clip(CircleShape)
+                                          .background(blue)
+                                  ) {
+                                      Icon(
+                                          Icons.Default.ArrowUpward,
+                                          contentDescription = "Send",
+                                          tint = white,
+                                          modifier = Modifier.size(23.dp)
+                                      )
+                                  }
+                              }
+                          }
+
+                          if (drawer) {
+                              Box(
+                                  Modifier
+                                      .fillMaxSize()
+                                      .background(Color.Black.copy(alpha = 0.6f))
+                                      .clickable { drawer = false }
+                              )
+
+                              Column(
+                                  Modifier
+                                      .fillMaxHeight()
+                                      .width(300.dp)
+                                      .background(panel)
+                                      .padding(16.dp)
+                              ) {
+                                  TextButton(
+                                      onClick = {
+                                          drawer = false
+                                          screen = "settings"
+                                      }
+                                  ) {
+                                      Text(
+                                          "◉  $name  ›",
+                                          color = white,
+                                          fontSize = 20.sp
+                                      )
+                                  }
+
+                                  OutlinedTextField(
+                                      value = search,
+                                      onValueChange = { search = it },
+                                      label = { Text("Search") },
+                                      singleLine = true
+                                  )
+
+                                  TextButton(onClick = { newChat() }) {
+                                      Text("⊕  New Chat", color = white)
+                                  }
+
+                                  HorizontalDivider()
+
+                                  LazyColumn {
+                                      items(
+                                          chats.filter {
+                                              it.messages.firstOrNull()
+                                                  ?.contains(search, ignoreCase = true) == true
+                                          }
+                                      ) { c ->
+                                          Text(
+                                              c.messages.firstOrNull()?.take(40) ?: "Chat",
+                                              Modifier
+                                                  .fillMaxWidth()
+                                                  .clickable {
+                                                      current = c.id
+                                                      drawer = false
+                                                      input = ""
+                                                  }
+                                                  .padding(12.dp),
+                                              color = white
+                                          )
+                                      }
+                                  }
+                              }
+                          }
+                      } else {
+                          Column(
+                              Modifier
+                                  .fillMaxSize()
+                                  .verticalScroll(rememberScrollState())
+                                  .padding(20.dp),
+                              verticalArrangement = Arrangement.spacedBy(12.dp)
+                          ) {
+                              Row(verticalAlignment = Alignment.CenterVertically) {
+                                  IconButton(
+                                      onClick = {
+                                          screen = if (screen == "settings") "chat" else "settings"
+                                      }
+                                  ) {
+                                      Icon(
+                                          Icons.Default.ArrowBack,
+                                          contentDescription = "Back",
+                                          tint = white
+                                      )
+                                  }
+
+                                  Text(
+                                      when (screen) {
+                                          "settings" -> "Settings"
+                                          "account" -> "Account"
+                                          "personal" -> "Personalization"
+                                          "custom" -> "Customize"
+                                          else -> screen
+                                      },
+                                      color = white,
+                                      fontSize = 24.sp
+                                  )
+                              }
+
+                              when (screen) {
+                                  "settings" -> {
+                                      listOf(
+                                          "Account" to "account",
+                                          "Personalization" to "personal",
+                                          "About" to "About",
+                                          "Terms of Service" to "Terms of Service",
+                                          "Privacy Policy" to "Privacy Policy"
+                                      ).forEach { (label, dest) ->
+                                          TextButton(onClick = { screen = dest }) {
+                                              Text("$label  ›", color = white)
+                                          }
+                                      }
+
+                                      Text("Language", color = white)
+
+                                      Row {
+                                          listOf("English", "Русский").forEach { l ->
+                                              TextButton(
+                                                  onClick = {
+                                                      lang = l
+                                                      prefs.edit().putString("lang", l).apply()
+                                                  }
+                                              ) {
+                                                  Text(
+                                                      l + if (lang == l) " ✓" else "",
+                                                      color = white
+                                                  )
+                                              }
+                                          }
+                                      }
+
+                                      Text("Theme: Black", color = white)
+
+                                      TextButton(onClick = { confirm = true }) {
+                                          Text("Delete all chats", color = Color.Red)
+                                      }
+                                  }
+
+                                  "account" -> {
+                                      OutlinedTextField(
+                                          name,
+                                          { name = it },
+                                          label = { Text("Username") }
+                                      )
+                                      Button(
+                                          onClick = {
+                                              prefs.edit().putString("name", name).apply()
+                                              screen = "settings"
+                                          }
+                                      ) {
+                                          Text("Save")
+                                      }
+                                  }
+
+                                  "personal" -> {
+                                      Row(verticalAlignment = Alignment.CenterVertically) {
+                                          Text("Memory", color = white)
+                                          Spacer(Modifier.weight(1f))
+                                          Switch(
+                                              memory,
+                                              {
+                                                  memory = it
+                                                  prefs.edit().putBoolean("memory", it).apply()
+                                              }
+                                          )
+                                      }
+
+                                      TextButton(onClick = { screen = "custom" }) {
+                                          Text("Customize ›")
+                                      }
+                                  }
+
+                                  "custom" -> {
+                                      OutlinedTextField(
+                                          name,
+                                          { name = it },
+                                          label = { Text("Name") }
+                                      )
+
+                                      OutlinedTextField(
+                                          about,
+                                          { about = it },
+                                          label = { Text("About you") }
+                                      )
+
+                                      listOf(
+                                          "Default",
+                                          "Concise",
+                                          "Socratic",
+                                          "Formal"
+                                      ).forEach { s ->
+                                          Row(verticalAlignment = Alignment.CenterVertically) {
+                                              RadioButton(
+                                                  selected = style == s,
+                                                  onClick = { style = s }
+                                              )
+                                              Text(s, color = white)
+                                          }
+                                      }
+
+                                      OutlinedTextField(
+                                          instruction,
+                                          { instruction = it },
+                                          label = { Text("Custom instructions") }
+                                      )
+
+                                      Row(verticalAlignment = Alignment.CenterVertically) {
+                                          Text("Enable in new chat", color = white)
+                                          Spacer(Modifier.weight(1f))
+                                          Switch(enabled, { enabled = it })
+                                      }
+
+                                      Button(
+                                          onClick = {
+                                              prefs.edit()
+                                                  .putString("name", name)
+                                                  .putString("about", about)
+                                                  .putString("instruction", instruction)
+                                                  .putString("style", style)
+                                                  .putBoolean("custom", enabled)
+                                                  .apply()
+                                              screen = "personal"
+                                          }
+                                      ) {
+                                          Text("Save")
+                                      }
+                                  }
+
+                                  else -> Text(
+                                      "OverlayAI 0.1 — prototype.",
+                                      color = white
+                                  )
+                              }
+                          }
+                      }
+
+                      if (confirm) {
+                          AlertDialog(
+                              onDismissRequest = { confirm = false },
+                              title = { Text("Delete all chats?") },
+                              text = { Text("This cannot be undone.") },
+                              confirmButton = {
+                                  TextButton(
+                                      onClick = {
+                                          saveChats(emptyList())
+                                          current = null
+                                          confirm = false
+                                      }
+                                  ) {
+                                      Text("Delete")
+                                  }
+                              },
+                              dismissButton = {
+                                  TextButton(onClick = { confirm = false }) {
+                                      Text("Cancel")
+                                  }
+                              }
+                          )
+                      }
+                  }
+              }
+          }
+          EOF
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
