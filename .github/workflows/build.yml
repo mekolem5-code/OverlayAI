@@ -124,3 +124,4 @@ jobs:
           retention-days: 14
 
 # Rebuild after global rounded-corner update.
+# Build trigger refresh.
