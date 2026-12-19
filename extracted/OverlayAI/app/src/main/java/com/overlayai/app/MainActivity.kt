@@ -10,6 +10,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -117,6 +125,9 @@ private fun OverlayApp(context: Context) {
     var mode by remember { mutableStateOf(prefs.getString("mode", "Fast") ?: "Fast") }
     var language by remember { mutableStateOf(prefs.getString("language", "English") ?: "English") }
     var username by remember { mutableStateOf(prefs.getString("username", "User") ?: "User") }
+    var nickname by remember { mutableStateOf(prefs.getString("custom_nickname", "") ?: "") }
+    var communicationStyle by remember { mutableStateOf(prefs.getString("communication_style", "Классический (ориентируется на ИИ)") ?: "Классический (ориентируется на ИИ)") }
+    var customInstructions by remember { mutableStateOf(prefs.getString("custom_instructions", "") ?: "") }
     var avatarUri by remember { mutableStateOf(prefs.getString("avatar", null)) }
     var renameText by remember { mutableStateOf(username) }
     var attachments by remember { mutableStateOf(listOf<String>()) }
@@ -181,7 +192,7 @@ private fun OverlayApp(context: Context) {
 
     BackHandler(drawer || page != "chat") {
         if (drawer) drawer = false else page = when (page) {
-            "rename", "language", "theme", "modelSettings" -> "settings"
+            "rename", "language", "theme", "modelSettings", "customization" -> "settings"
             "account" -> "settings"
             else -> "chat"
         }
@@ -203,7 +214,8 @@ private fun OverlayApp(context: Context) {
         onSurface = MainText
     )) {
         Box(Modifier.fillMaxSize().background(AppBg)) {
-            when (page) {
+            Crossfade(targetState = page, animationSpec = tween(220), label = "page-transition") { targetPage ->
+            when (targetPage) {
                 "chat" -> {
                     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                         Row(
@@ -452,6 +464,7 @@ private fun OverlayApp(context: Context) {
                     onLanguage = { page = "language" },
                     onTheme = { page = "theme" },
                     onModel = { page = "modelSettings" },
+                    onCustomization = { page = "customization" },
                     onLogout = { showLogout = true },
                     onDeleteAll = { confirmDeleteAll = true },
                     onDeleteAccount = { confirmDeleteAccount = true }
@@ -487,6 +500,17 @@ private fun OverlayApp(context: Context) {
                 "modelSettings" -> SimplePage(tr("Model", "Модель"), { page = "settings" }) {
                     Text(tr("Model providers and API keys will be available here later.", "Поставщики моделей и API-ключи появятся здесь позже."), color = MutedText, fontSize = 14.sp)
                 }
+                "customization" -> CustomizationPage(
+                    tr = ::tr,
+                    nickname = nickname,
+                    onNicknameChange = { nickname = it; prefs.edit().putString("custom_nickname", it).apply() },
+                    communicationStyle = communicationStyle,
+                    onStyleChange = { communicationStyle = it; prefs.edit().putString("communication_style", it).apply() },
+                    instructions = customInstructions,
+                    onInstructionsChange = { customInstructions = it; prefs.edit().putString("custom_instructions", it).apply() },
+                    onBack = { page = "settings" }
+                )
+            }
             }
 
             if (editingMessageIndex != null) {
@@ -541,10 +565,10 @@ private fun OverlayApp(context: Context) {
                 }
             }
 
-            if (drawer) {
+            AnimatedVisibility(visible = drawer, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
                 Row(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .58f))) {
                     Column(
-                        Modifier.fillMaxHeight().fillMaxWidth(.86f).clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)).background(DrawerBg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
+                        Modifier.fillMaxHeight().fillMaxWidth(.86f).animateEnterExit(enter = slideInHorizontally(initialOffsetX = { -it }, animationSpec = tween(240)), exit = slideOutHorizontally(targetOffsetX = { -it }, animationSpec = tween(200))).clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)).background(DrawerBg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
@@ -766,6 +790,7 @@ private fun SettingsPage(
     onLanguage: () -> Unit,
     onTheme: () -> Unit,
     onModel: () -> Unit,
+    onCustomization: () -> Unit,
     onLogout: () -> Unit,
     onDeleteAll: () -> Unit,
     onDeleteAccount: () -> Unit
@@ -790,6 +815,8 @@ private fun SettingsPage(
             SettingsRow(Icons.Default.WbSunny, tr("Theme", "Тема"), "Dark", onTheme)
             HorizontalDivider(color = Surface3.copy(alpha = .5f))
             SettingsRow(Icons.Default.Menu, tr("Model", "Модель"), "›", onModel)
+            HorizontalDivider(color = Surface3.copy(alpha = .5f))
+            SettingsRow(Icons.Default.Palette, tr("Customization", "Кастомизация"), "›", onCustomization)
         }
         Spacer(Modifier.height(18.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).padding(horizontal = 14.dp)) {
@@ -798,6 +825,114 @@ private fun SettingsPage(
             SettingsRow(Icons.Default.DeleteOutline, tr("Delete all chats", "Удалить все чаты"), "", onDeleteAll, danger = true)
             HorizontalDivider(color = Surface3.copy(alpha = .5f))
             SettingsRow(Icons.Default.DeleteForever, tr("Delete account", "Удалить аккаунт"), "", onDeleteAccount, danger = true)
+        }
+    }
+}
+
+
+@Composable
+private fun CustomizationPage(
+    tr: (String, String) -> String,
+    nickname: String,
+    onNicknameChange: (String) -> Unit,
+    communicationStyle: String,
+    onStyleChange: (String) -> Unit,
+    instructions: String,
+    onInstructionsChange: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    val styles = listOf(
+        "Классический (ориентируется на ИИ)",
+        "Коротко и по делу",
+        "Много воды",
+        "Профессионал"
+    )
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+            .padding(horizontal = 20.dp)
+    ) {
+        PageHeader(tr("Customization", "Кастомизация"), onBack)
+        Column(
+            Modifier.fillMaxSize().padding(bottom = 12.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(tr("Nickname", "Псевдоним"), color = MainText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(tr("How would you like Overlay AI to address you?", "Как вы хотите, чтобы Overlay AI вас называл?"), color = MutedText, fontSize = 13.sp)
+                OutlinedTextField(
+                    value = nickname,
+                    onValueChange = onNicknameChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text(tr("Enter a nickname", "Введите псевдоним"), color = MutedText) },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MainText,
+                        unfocusedTextColor = MainText,
+                        focusedBorderColor = Surface3,
+                        unfocusedBorderColor = Surface3,
+                        focusedContainerColor = Surface1,
+                        unfocusedContainerColor = Surface1,
+                        cursorColor = MainText
+                    )
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(tr("Communication style", "Стиль общения"), color = MainText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(tr("How would you like Overlay AI to communicate?", "Как вы хотите, чтобы Overlay AI общался?"), color = MutedText, fontSize = 13.sp)
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                        .background(Surface1).padding(horizontal = 14.dp)
+                ) {
+                    styles.forEachIndexed { index, style ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                .clickable { onStyleChange(style) }
+                                .padding(vertical = 14.dp, horizontal = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                when (style) {
+                                    "Классический (ориентируется на ИИ)" -> tr("Classic (AI-guided)", style)
+                                    "Коротко и по делу" -> tr("Concise and to the point", style)
+                                    "Много воды" -> tr("Detailed and elaborate", style)
+                                    else -> tr("Professional", style)
+                                },
+                                color = MainText,
+                                fontSize = 14.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                Modifier.size(19.dp).clip(CircleShape)
+                                    .background(if (communicationStyle == style) MainText else Color.Transparent)
+                                    .then(if (communicationStyle == style) Modifier.padding(5.dp).background(Surface1, CircleShape) else Modifier)
+                            )
+                        }
+                        if (index != styles.lastIndex) HorizontalDivider(color = Surface3.copy(alpha = .45f))
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(tr("Instructions", "Инструкции"), color = MainText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Add preferences or rules you want the AI to follow.", "Добавьте пожелания или правила, которых ИИ должен придерживаться."), color = MutedText, fontSize = 13.sp)
+                OutlinedTextField(
+                    value = instructions,
+                    onValueChange = onInstructionsChange,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 145.dp),
+                    placeholder = { Text(tr("For example: explain difficult things step by step...", "Например: объясняй сложные вещи пошагово..."), color = MutedText) },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MainText,
+                        unfocusedTextColor = MainText,
+                        focusedBorderColor = Surface3,
+                        unfocusedBorderColor = Surface3,
+                        focusedContainerColor = Surface1,
+                        unfocusedContainerColor = Surface1,
+                        cursorColor = MainText
+                    )
+                )
+            }
         }
     }
 }
