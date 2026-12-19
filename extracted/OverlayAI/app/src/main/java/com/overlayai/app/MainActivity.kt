@@ -12,6 +12,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -99,6 +101,9 @@ private fun OverlayApp(context: Context) {
     var showLogout by remember { mutableStateOf(false) }
     var selectedVersions by remember { mutableStateOf(mapOf<String, Int>()) }
     var notice by remember { mutableStateOf("") }
+    var contextMessageIndex by remember { mutableStateOf<Int?>(null) }
+    var editingMessageIndex by remember { mutableStateOf<Int?>(null) }
+    var editMessageText by remember { mutableStateOf("") }
 
     val isRu = language == "Russian"
     fun tr(en: String, ru: String) = if (isRu) ru else en
@@ -163,7 +168,7 @@ private fun OverlayApp(context: Context) {
                                     Spacer(Modifier.width(6.dp))
                                     Icon(if (showModel) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null, tint = MutedText, modifier = Modifier.size(18.dp))
                                 }
-                                DropdownMenu(expanded = showModel, onDismissRequest = { showModel = false }, modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Surface2)) {
+                                DropdownMenu(expanded = showModel, onDismissRequest = { showModel = false }, modifier = Modifier.clip(RoundedCornerShape(28.dp)).background(Surface2)) {
                                     listOf("Default", "ChatGPT", "Claude", "Gemini").forEach { option ->
                                         DropdownMenuItem(leadingIcon = { Box(Modifier.size(8.dp).clip(CircleShape).background(if (model == option) MainText else MutedText.copy(alpha = .35f))) }, text = { Text(option, color = MainText) }, onClick = { model = option; prefs.edit().putString("model", option).apply(); showModel = false })
                                     }
@@ -193,15 +198,56 @@ private fun OverlayApp(context: Context) {
                                     val body = raw.removePrefix("U|").removePrefix("A|")
                                     if (isUser) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                            Column(horizontalAlignment = Alignment.End) {
+                                            Box {
                                                 Box(
-                                                    Modifier.widthIn(max = 310.dp).clip(RoundedCornerShape(20.dp))
-                                                        .background(Surface2).clickable {
-                                                            input = body.substringBefore("\n\n[Files:")
-                                                            attachments = emptyList()
-                                                        }.padding(horizontal = 16.dp, vertical = 12.dp)
-                                                ) { Text(body, color = MainText, fontSize = 15.sp) }
-                                                Text(tr("Tap to edit", "Нажмите, чтобы изменить"), color = MutedText, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp, end = 6.dp))
+                                                    Modifier.widthIn(max = 310.dp)
+                                                        .clip(RoundedCornerShape(28.dp))
+                                                        .background(Surface2)
+                                                        .combinedClickable(
+                                                            onClick = { },
+                                                            onLongClick = { contextMessageIndex = index }
+                                                        )
+                                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                                ) {
+                                                    SelectionContainer {
+                                                        Text(body.substringBefore("\n\n[Files:"), color = MainText, fontSize = 15.sp)
+                                                    }
+                                                }
+                                                DropdownMenu(
+                                                    expanded = contextMessageIndex == index,
+                                                    onDismissRequest = { contextMessageIndex = null },
+                                                    modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Surface3)
+                                                ) {
+                                                    DropdownMenuItem(
+                                                        text = { Text("Copy   ⧉", color = MainText) },
+                                                        onClick = {
+                                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                                            cm.setPrimaryClip(android.content.ClipData.newPlainText("message", body.substringBefore("\n\n[Files:")))
+                                                            contextMessageIndex = null
+                                                        }
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text("Edit   ✎", color = MainText) },
+                                                        onClick = {
+                                                            editingMessageIndex = index
+                                                            editMessageText = body.substringBefore("\n\n[Files:")
+                                                            contextMessageIndex = null
+                                                            page = "editMessage"
+                                                        }
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text("Select text   ▣", color = MainText) },
+                                                        onClick = { contextMessageIndex = null }
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text("Delete   🗑", color = Danger) },
+                                                        onClick = {
+                                                            val chat = chats.firstOrNull { it.id == currentId }
+                                                            if (chat != null) saveChats(chats.map { if (it.id == chat.id) it.copy(messages = it.messages.filterIndexed { ix, _ -> ix != index }) else it })
+                                                            contextMessageIndex = null
+                                                        }
+                                                    )
+                                                }
                                             }
                                         }
                                     } else {
@@ -250,12 +296,12 @@ private fun OverlayApp(context: Context) {
                                 }
                             }
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp)).background(Surface2).padding(horizontal = 5.dp, vertical = 5.dp),
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(50.dp)).background(Surface2).padding(horizontal = 5.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box {
                                     RoundIconButton(Icons.Default.Add, tr("Attach", "Прикрепить")) { showAttach = true }
-                                    DropdownMenu(expanded = showAttach, onDismissRequest = { showAttach = false }, modifier = Modifier.clip(RoundedCornerShape(22.dp)).background(Surface2)) {
+                                    DropdownMenu(expanded = showAttach, onDismissRequest = { showAttach = false }, modifier = Modifier.clip(RoundedCornerShape(28.dp)).background(Surface2)) {
                                         DropdownMenuItem(leadingIcon = { Icon(Icons.Default.PhotoLibrary, null, tint = MainText) }, text = { Text(tr("Gallery", "Галерея"), color = MainText) }, onClick = { showAttach = false; imagePicker.launch("image/*") })
                                         DropdownMenuItem(leadingIcon = { Icon(Icons.Default.InsertDriveFile, null, tint = MainText) }, text = { Text(tr("File", "Файл"), color = MainText) }, onClick = { showAttach = false; filePicker.launch("*/*") })
                                         DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Videocam, null, tint = MainText) }, text = { Text(tr("Video", "Видео"), color = MainText) }, onClick = { showAttach = false; filePicker.launch("video/*") })
@@ -282,28 +328,14 @@ private fun OverlayApp(context: Context) {
                                         val id = currentId ?: UUID.randomUUID().toString()
                                         val fileText = if (attachments.isEmpty()) "" else "\n\n[Files: ${attachments.size}]"
                                         val userMessage = "U|" + input.trim() + fileText
-                                        val answer = if (isRu) {
-                                            "Это предварительный интерфейс OverlayAI. Подключение модели появится позже — сейчас сообщения сохраняются локально."
-                                        } else {
-                                            "This is the OverlayAI interface preview. Model connectivity will be added later — messages are currently saved locally."
-                                        }
                                         val old = chats.firstOrNull { it.id == id }
-                                        val updated = ChatItem(id, (old?.messages ?: emptyList()) + listOf(userMessage, "A|$answer"))
+                                        val updated = ChatItem(id, (old?.messages ?: emptyList()) + userMessage)
                                         saveChats(listOf(updated) + chats.filterNot { it.id == id })
                                         currentId = id
                                         input = ""
                                         attachments = emptyList()
                                     }
                                 }
-                            }
-                            Row(
-                                Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 2.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ModeChip("Fast", mode == "Fast") { mode = "Fast"; prefs.edit().putString("mode", mode).apply() }
-                                Spacer(Modifier.width(7.dp))
-                                ModeChip("Thinking", mode == "Thinking") { mode = "Thinking"; prefs.edit().putString("mode", mode).apply() }
                             }
                         }
                     }
@@ -330,6 +362,29 @@ private fun OverlayApp(context: Context) {
                     onAvatar = { avatarPicker.launch("image/*") },
                     onRename = { renameText = username; page = "rename" }
                 )
+                "editMessage" -> SimplePage(tr("Edit message", "Изменить сообщение"), { page = "chat"; editingMessageIndex = null }) {
+                    OutlinedTextField(
+                        value = editMessageText,
+                        onValueChange = { editMessageText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        label = { Text(tr("Message", "Сообщение")) }
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    PrimaryButton(tr("Save", "Сохранить")) {
+                        val chat = chats.firstOrNull { it.id == currentId }
+                        val ix = editingMessageIndex
+                        if (chat != null && ix != null && ix in chat.messages.indices) {
+                            val original = chat.messages[ix]
+                            val files = original.substringAfter("\n\n[Files:", "")
+                            val suffix = if (files.isEmpty()) "" else "\n\n[Files:$files"
+                            val updatedMessage = "U|" + editMessageText.trim() + suffix
+                            saveChats(chats.map { if (it.id == chat.id) it.copy(messages = it.messages.toMutableList().also { list -> list[ix] = updatedMessage }) else it })
+                        }
+                        editingMessageIndex = null
+                        page = "chat"
+                    }
+                }
                 "rename" -> SimplePage(tr("Username", "Имя пользователя"), { page = "account" }) {
                     OutlinedTextField(value = renameText, onValueChange = { renameText = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Username", "Имя пользователя")) })
                     Spacer(Modifier.height(12.dp))
