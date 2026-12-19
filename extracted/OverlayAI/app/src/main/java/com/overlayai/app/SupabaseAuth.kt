@@ -2,6 +2,11 @@ package com.overlayai.app
 
 import android.content.Context
 import android.net.Uri
+import android.content.Intent
+import android.util.Base64
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -71,19 +76,66 @@ object SupabaseAuth {
         }
     }
 
-    fun handleEmailConfirmation(context: Context, uri: Uri?) {
-        if (uri == null || uri.scheme != "overlayai" || uri.host != "auth-callback") return
-        val fragment = uri.fragment ?: return
-        val params = Uri.parse("https://overlayai.invalid/?$fragment")
-        val accessToken = params.getQueryParameter("access_token").orEmpty()
-        val refreshToken = params.getQueryParameter("refresh_token").orEmpty()
-        if (accessToken.isNotBlank() && refreshToken.isNotBlank()) {
-            val prefs = context.getSharedPreferences("overlayai", Context.MODE_PRIVATE)
-            prefs.edit()
-                .putString("supabase_access_token", accessToken)
-                .putString("supabase_refresh_token", refreshToken)
-                .apply()
+    fun startGoogleSignIn(context: Context): Boolean {
+        if (configError() != null) return false
+        return try {
+            val random = ByteArray(64).also { SecureRandom().nextBytes(it) }
+            val verifier = Base64.encodeToString(random, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+            val challengeBytes = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
+            val challenge = Base64.encodeToString(challengeBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+            context.getSharedPreferences("overlayai", Context.MODE_PRIVATE).edit()
+                .putString("oauth_pkce_verifier", verifier).apply()
+            val redirect = "overlayai://auth-callback"
+            val url = BuildConfig.SUPABASE_URL.trimEnd() + "/auth/v1/authorize" +
+                "?provider=google&redirect_to=" + URLEncoder.encode(redirect, "UTF-8") +
+                "&code_challenge=" + URLEncoder.encode(challenge, "UTF-8") +
+                "&code_challenge_method=s256"
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (_: Exception) {
+            false
         }
+    }
+
+    fun handleAuthCallback(context: Context, uri: Uri?, onFinished: (Boolean) -> Unit) {
+        if (uri == null || uri.scheme != "overlayai" || uri.host != "auth-callback") return
+        Thread {
+            val prefs = context.getSharedPreferences("overlayai", Context.MODE_PRIVATE)
+            try {
+                val fragmentParams = Uri.parse("https://overlayai.invalid/?${uri.fragment.orEmpty()}")
+                val accessToken = fragmentParams.getQueryParameter("access_token").orEmpty()
+                val refreshToken = fragmentParams.getQueryParameter("refresh_token").orEmpty()
+                if (accessToken.isNotBlank() && refreshToken.isNotBlank()) {
+                    prefs.edit()
+                        .putString("supabase_access_token", accessToken)
+                        .putString("supabase_refresh_token", refreshToken)
+                        .putString("auth_email", fragmentParams.getQueryParameter("email").orEmpty())
+                        .apply()
+                    onFinished(true)
+                    return@Thread
+                }
+
+                val authCode = uri.getQueryParameter("code").orEmpty()
+                val verifier = prefs.getString("oauth_pkce_verifier", null).orEmpty()
+                if (authCode.isBlank() || verifier.isBlank()) {
+                    onFinished(false)
+                    return@Thread
+                }
+                val (status, json) = request(
+                    "/auth/v1/token?grant_type=pkce",
+                    JSONObject().put("auth_code", authCode).put("code_verifier", verifier)
+                )
+                if (status in 200..299 && json.optString("access_token").isNotBlank()) {
+                    saveSession(context, json, "")
+                    prefs.edit().remove("oauth_pkce_verifier").apply()
+                    onFinished(true)
+                } else {
+                    onFinished(false)
+                }
+            } catch (_: Exception) {
+                onFinished(false)
+            }
+        }.start()
     }
 
     fun signIn(context: Context, email: String, password: String): SupabaseAuthResult {
