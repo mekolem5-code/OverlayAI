@@ -248,7 +248,8 @@ private fun OverlayApp(context: Context) {
                                     val body = if (isUser) versions[selectedVersion] + messageFiles(raw) else raw.removePrefix("U|").removePrefix("A|")
                                     if (isUser) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                            Box {
+                                            Column(horizontalAlignment = Alignment.End) {
+                                                Box {
                                                 Box(
                                                     Modifier.widthIn(max = 310.dp)
                                                         .clip(RoundedCornerShape(24.dp))
@@ -316,9 +317,10 @@ private fun OverlayApp(context: Context) {
                                                         }
                                                     )
                                                 }
+                                                }
                                                 if (versions.size > 1) {
                                                     Row(
-                                                        Modifier.align(Alignment.BottomEnd).padding(top = 5.dp, end = 3.dp),
+                                                        Modifier.padding(top = 5.dp, end = 3.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                                     ) {
