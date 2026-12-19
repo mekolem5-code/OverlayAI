@@ -3,6 +3,8 @@ name: Build OverlayAI APK
 on:
   workflow_dispatch:
   push:
+    branches:
+      - overlayai-ui-redesign
     paths:
       - "OverlayAI.zip"
       - ".github/workflows/build.yml"
@@ -10,9 +12,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: overlayai-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
+    name: Build Android debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -25,51 +33,77 @@ jobs:
           java-version: "17"
 
       - name: Extract Android project
+        id: project
         shell: bash
         run: |
           set -euo pipefail
 
-          if [ ! -f OverlayAI.zip ]; then
-            echo "::error::OverlayAI.zip was not found in the repository root."
+          test -s OverlayAI.zip || {
+            echo "::error::OverlayAI.zip is missing or empty."
             exit 1
-          fi
+          }
 
           mkdir -p extracted
           unzip -oq OverlayAI.zip -d extracted
 
-          PROJECT_DIR="$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit | xargs -r dirname)"
-
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "::error::Could not find settings.gradle or settings.gradle.kts inside OverlayAI.zip."
-            find extracted -maxdepth 5 -type f | sort | head -100
+          SETTINGS_FILE="$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "::error::No settings.gradle(.kts) found in OverlayAI.zip."
+            find extracted -maxdepth 6 -type f | sort | head -100
             exit 1
           fi
 
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Android project found at: $PROJECT_DIR"
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Project directory: $PROJECT_DIR"
+
+          if [ ! -d "$PROJECT_DIR/app" ]; then
+            echo "::error::Android app module directory '$PROJECT_DIR/app' was not found."
+            find "$PROJECT_DIR" -maxdepth 3 -type f | sort
+            exit 1
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+          cache-read-only: false
 
       - name: Build debug APK
         shell: bash
+        env:
+          PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
 
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew assembleDebug --stacktrace
+            ./gradlew --no-daemon --stacktrace assembleDebug
           else
-            gradle assembleDebug --stacktrace
+            gradle --no-daemon --stacktrace assembleDebug
           fi
+
+      - name: Verify APK output
+        id: apk
+        shell: bash
+        env:
+          PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
+        run: |
+          set -euo pipefail
+          APK="$(find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/debug/*.apk' -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "::error::Gradle finished but no debug APK was found."
+            find "$PROJECT_DIR" -type d -path '*/build/outputs' -print
+            exit 1
+          fi
+          echo "apk_path=$APK" >> "$GITHUB_OUTPUT"
+          ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: OverlayAI-debug-apk
-          path: "${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk"
+          path: ${{ steps.apk.outputs.apk_path }}
           if-no-files-found: error
           retention-days: 14
