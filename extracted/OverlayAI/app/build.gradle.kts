@@ -12,8 +12,12 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1"
+        val supabaseUrl = (System.getenv("SUPABASE_URL") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        val supabaseKey = (System.getenv("SUPABASE_ANON_KEY") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseKey\"")
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
