@@ -1,33 +1,803 @@
-
-name: Read OverlayAI source
+name: Build OverlayAI APK
 
 on:
   workflow_dispatch:
 
-jobs:
-  inspect:
-    runs-on: ubuntu-latest
+permissions:
+  contents: read
 
+jobs:
+  build:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Extract Android project
+        shell: bash
         run: |
           set -euo pipefail
-          unzip -o OverlayAI.zip
-
-      - name: Print MainActivity.kt
-        run: |
-          FILE="OverlayAI/app/src/main/java/com/overlayai/app/MainActivity.kt"
-
-          if [ ! -f "$FILE" ]; then
-            echo "::error::MainActivity.kt not found"
-            echo "Files inside archive:"
-            unzip -l OverlayAI.zip | head -80
+          if [ ! -f OverlayAI.zip ]; then
+            echo "::error::OverlayAI.zip was not found in the repository root."
             exit 1
           fi
+          unzip -o OverlayAI.zip -d extracted
+          PROJECT_DIR="$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit | xargs -r dirname)"
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "::error::Could not find settings.gradle or settings.gradle.kts inside OverlayAI.zip."
+            find extracted -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android project found at: $PROJECT_DIR"
 
-          echo "========== MAINACTIVITY.KT BEGIN =========="
-          cat "$FILE"
-          echo "========== MAINACTIVITY.KT END =========="
+      - name: Replace MainActivity.kt with the new OverlayAI interface
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGET="$PROJECT_DIR/app/src/main/java/com/overlayai/app/MainActivity.kt"
+          mkdir -p "$(dirname "$TARGET")"
+          cat > "$TARGET" <<'OVERLAYAI_KOTLIN_EOF'
+package com.overlayai.app
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+private val AppBg = Color(0xFF171819)
+private val Panel = Color(0xFF252729)
+private val PanelLight = Color(0xFF303336)
+private val MainText = Color(0xFFF3F3F3)
+private val MutedText = Color(0xFF9A9DA1)
+private val Accent = Color(0xFFFFFFFF)
+
+data class ChatMessage(
+    val id: String = UUID.randomUUID().toString(),
+    val text: String,
+    val attachments: List<String> = emptyList(),
+    val edited: Boolean = false
+)
+
+data class ChatThread(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val messages: List<ChatMessage>
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { OverlayAIApp(this) }
+    }
+}
+
+@Composable
+private fun OverlayAIApp(context: Context) {
+    val prefs = remember { context.getSharedPreferences("overlay_ai_v2", Context.MODE_PRIVATE) }
+    var chats by remember {
+        mutableStateOf(runCatching {
+            val array = JSONArray(prefs.getString("chats", "[]"))
+            (0 until array.length()).map { i ->
+                val obj = array.getJSONObject(i)
+                val messagesJson = obj.optJSONArray("messages") ?: JSONArray()
+                val messages = (0 until messagesJson.length()).map { j ->
+                    val m = messagesJson.getJSONObject(j)
+                    val a = m.optJSONArray("attachments") ?: JSONArray()
+                    ChatMessage(
+                        id = m.optString("id", UUID.randomUUID().toString()),
+                        text = m.optString("text", ""),
+                        attachments = (0 until a.length()).map { a.getString(it) },
+                        edited = m.optBoolean("edited", false)
+                    )
+                }
+                ChatThread(obj.optString("id"), obj.optString("title", "New chat"), messages)
+            }
+        }.getOrDefault(emptyList())
+        )
+    }
+    fun saveChats(value: List<ChatThread>) {
+        chats = value
+        val array = JSONArray()
+        value.forEach { chat ->
+            val msgs = JSONArray()
+            chat.messages.forEach { message ->
+                val attachments = JSONArray()
+                message.attachments.forEach { attachments.put(it) }
+                msgs.put(JSONObject()
+                    .put("id", message.id)
+                    .put("text", message.text)
+                    .put("attachments", attachments)
+                    .put("edited", message.edited))
+            }
+            array.put(JSONObject().put("id", chat.id).put("title", chat.title).put("messages", msgs))
+        }
+        prefs.edit().putString("chats", array.toString()).apply()
+    }
+
+    var screen by remember { mutableStateOf("chat") }
+    var currentChatId by remember { mutableStateOf<String?>(null) }
+    var drawerOpen by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    var input by remember { mutableStateOf("") }
+    var pendingAttachments by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showAttachMenu by remember { mutableStateOf(false) }
+    var editingMessageId by remember { mutableStateOf<String?>(null) }
+    var editText by remember { mutableStateOf("") }
+    var confirmDeleteChat by remember { mutableStateOf<String?>(null) }
+    var confirmDeleteAll by remember { mutableStateOf(false) }
+    var username by remember { mutableStateOf(prefs.getString("username", "User") ?: "User") }
+    var language by remember { mutableStateOf(prefs.getString("language", "English") ?: "English") }
+    var themeDark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
+    var aboutMe by remember { mutableStateOf(prefs.getString("about", "") ?: "") }
+    var customInstructions by remember { mutableStateOf(prefs.getString("instructions", "") ?: "") }
+    var responseStyle by remember { mutableStateOf(prefs.getString("style", "Default") ?: "Default") }
+    var avatarUri by remember { mutableStateOf(prefs.getString("avatar", null)) }
+
+    val isRu = language == "Русский"
+    fun tr(en: String, ru: String) = if (isRu) ru else en
+    val bg = if (themeDark) AppBg else Color(0xFFF2F3F4)
+    val panel = if (themeDark) Panel else Color(0xFFFFFFFF)
+    val panel2 = if (themeDark) PanelLight else Color(0xFFE5E7E9)
+    val foreground = if (themeDark) MainText else Color(0xFF202124)
+    val muted = if (themeDark) MutedText else Color(0xFF666A70)
+
+    val currentChat = chats.firstOrNull { it.id == currentChatId }
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val accepted = uris.map { it.toString() }
+        pendingAttachments = (pendingAttachments + accepted).distinct().take(10)
+    }
+    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        val accepted = uris.map { it.toString() }
+        pendingAttachments = (pendingAttachments + accepted).distinct().take(10)
+    }
+    val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            avatarUri = uri.toString()
+            prefs.edit().putString("avatar", avatarUri).apply()
+        }
+    }
+
+    fun startNewChat() {
+        currentChatId = null
+        input = ""
+        pendingAttachments = emptyList()
+        editingMessageId = null
+        screen = "chat"
+        drawerOpen = false
+    }
+    fun sendMessage() {
+        if (input.isBlank() && pendingAttachments.isEmpty()) return
+        val id = currentChatId ?: UUID.randomUUID().toString()
+        val old = chats.firstOrNull { it.id == id }
+        val message = ChatMessage(text = input.trim(), attachments = pendingAttachments)
+        val title = old?.title ?: input.trim().ifBlank { tr("Attachment", "Вложение") }.take(36)
+        val updated = ChatThread(id, title, (old?.messages ?: emptyList()) + message)
+        saveChats(listOf(updated) + chats.filterNot { it.id == id })
+        currentChatId = id
+        input = ""
+        pendingAttachments = emptyList()
+    }
+
+    BackHandler(drawerOpen || screen != "chat") {
+        if (drawerOpen) drawerOpen = false else screen = if (screen == "account" || screen == "personalization") "settings" else "chat"
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = Accent,
+        background = bg,
+        surface = panel,
+        onSurface = foreground,
+        onBackground = foreground
+    )) {
+        Box(Modifier.fillMaxSize().background(bg)) {
+            when (screen) {
+                "chat" -> {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { drawerOpen = true }) {
+                                Icon(Icons.Default.Menu, contentDescription = tr("Menu", "Меню"), tint = foreground)
+                            }
+                            Text(
+                                "OverlayAI",
+                                color = foreground,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { startNewChat() }) {
+                                Icon(Icons.Default.Add, contentDescription = tr("New chat", "Новый чат"), tint = foreground)
+                            }
+                        }
+
+                        if (currentChat == null || currentChat.messages.isEmpty()) {
+                            Column(
+                                Modifier.weight(1f).fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text("OverlayAI", color = foreground, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(8.dp))
+                                Text(tr("What would you like to talk about?", "О чём поговорим?"), color = muted, fontSize = 15.sp)
+                            }
+                        } else {
+                            val listState = rememberLazyListState()
+                            LaunchedEffect(currentChat.messages.size) {
+                                if (currentChat.messages.isNotEmpty()) listState.animateScrollToItem(currentChat.messages.lastIndex)
+                            }
+                            LazyColumn(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                state = listState,
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                contentPadding = PaddingValues(vertical = 12.dp)
+                            ) {
+                                items(currentChat.messages, key = { it.id }) { message ->
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                            Column(
+                                                Modifier.widthIn(max = 320.dp)
+                                                    .clip(RoundedCornerShape(22.dp))
+                                                    .background(panel)
+                                                    .padding(14.dp)
+                                            ) {
+                                                if (message.text.isNotBlank()) Text(message.text, color = foreground, fontSize = 16.sp)
+                                                if (message.attachments.isNotEmpty()) {
+                                                    Spacer(Modifier.height(8.dp))
+                                                    message.attachments.forEachIndexed { index, uri ->
+                                                        Text(
+                                                            "${tr("Attachment", "Вложение")} ${index + 1}: ${uri.substringAfterLast('/').take(28)}",
+                                                            color = muted,
+                                                            fontSize = 12.sp
+                                                        )
+                                                    }
+                                                }
+                                                if (message.edited) Text(tr("Edited", "Изменено"), color = muted, fontSize = 10.sp)
+                                            }
+                                        }
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.End,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            TextButton(onClick = {
+                                                editingMessageId = message.id
+                                                editText = message.text
+                                            }) {
+                                                Icon(Icons.Default.Edit, null, tint = muted, modifier = Modifier.size(15.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(tr("Edit", "Изменить"), color = muted, fontSize = 12.sp)
+                                            }
+                                            TextButton(onClick = {
+                                                val updated = currentChat.copy(messages = currentChat.messages.filterNot { it.id == message.id })
+                                                saveChats(chats.map { if (it.id == updated.id) updated else it })
+                                            }) {
+                                                Icon(Icons.Default.DeleteOutline, null, tint = muted, modifier = Modifier.size(15.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(tr("Delete", "Удалить"), color = muted, fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (pendingAttachments.isNotEmpty()) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                                    .clip(RoundedCornerShape(16.dp)).background(panel).padding(10.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${tr("Attachments", "Вложения")}: ${pendingAttachments.size}/10", color = foreground, fontSize = 13.sp)
+                                    Spacer(Modifier.weight(1f))
+                                    TextButton(onClick = { pendingAttachments = emptyList() }) {
+                                        Text(tr("Clear", "Очистить"), color = muted)
+                                    }
+                                }
+                                pendingAttachments.forEachIndexed { index, uri ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.AttachFile, null, tint = muted, modifier = Modifier.size(16.dp))
+                                        Text(uri.substringAfterLast('/').take(42), color = muted, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        IconButton(onClick = { pendingAttachments = pendingAttachments.filterIndexed { i, _ -> i != index } }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Default.Close, null, tint = muted, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(panel)
+                                .padding(horizontal = 6.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box {
+                                IconButton(
+                                    onClick = { showAttachMenu = true },
+                                    modifier = Modifier.size(42.dp).clip(CircleShape).background(panel2)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = tr("Attach", "Добавить"), tint = foreground)
+                                }
+                                DropdownMenu(expanded = showAttachMenu, onDismissRequest = { showAttachMenu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(tr("Photos and videos", "Фото и видео")) },
+                                        leadingIcon = { Icon(Icons.Default.Image, null) },
+                                        onClick = { showAttachMenu = false; pickImages.launch("image/*") }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(tr("Choose files", "Выбрать файлы")) },
+                                        leadingIcon = { Icon(Icons.Default.AttachFile, null) },
+                                        onClick = { showAttachMenu = false; pickFiles.launch(arrayOf("*/*")) }
+                                    )
+                                }
+                            }
+                            BasicTextField(
+                                value = input,
+                                onValueChange = { input = it },
+                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 11.dp),
+                                textStyle = androidx.compose.ui.text.TextStyle(color = foreground, fontSize = 16.sp),
+                                cursorBrush = androidx.compose.ui.graphics.SolidColor(foreground),
+                                minLines = 1,
+                                maxLines = 5,
+                                decorationBox = { inner ->
+                                    Box {
+                                        if (input.isEmpty()) Text(tr("Message OverlayAI", "Сообщение OverlayAI"), color = muted, fontSize = 15.sp)
+                                        inner()
+                                    }
+                                }
+                            )
+                            IconButton(
+                                onClick = { sendMessage() },
+                                modifier = Modifier.size(42.dp).clip(CircleShape).background(foreground)
+                            ) {
+                                Icon(Icons.Default.ArrowUpward, contentDescription = tr("Send", "Отправить"), tint = bg)
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+
+                    if (drawerOpen) {
+                        Row(Modifier.fillMaxSize()) {
+                            Column(
+                                Modifier.fillMaxHeight().width(310.dp).background(panel).padding(16.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(tr("Chats", "Чаты"), color = foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.weight(1f))
+                                    IconButton(onClick = { drawerOpen = false }) { Icon(Icons.Default.Close, null, tint = foreground) }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                OutlinedTextField(
+                                    value = search,
+                                    onValueChange = { search = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    placeholder = { Text(tr("Search chats", "Поиск чатов")) },
+                                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                                    shape = RoundedCornerShape(16.dp)
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Surface(
+                                    onClick = { startNewChat() },
+                                    color = panel2,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Add, null, tint = foreground)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(tr("New chat", "Новый чат"), color = foreground)
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Text(tr("Recent", "Недавние"), color = muted, fontSize = 12.sp)
+                                LazyColumn(Modifier.weight(1f)) {
+                                    items(chats.filter { it.title.contains(search, true) || it.messages.any { m -> m.text.contains(search, true) } }, key = { it.id }) { chat ->
+                                        Row(
+                                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                                .clickable { currentChatId = chat.id; drawerOpen = false }
+                                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Default.ChatBubbleOutline, null, tint = muted, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(chat.title, color = foreground, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            IconButton(onClick = { confirmDeleteChat = chat.id }, modifier = Modifier.size(32.dp)) {
+                                                Icon(Icons.Default.DeleteOutline, null, tint = muted, modifier = Modifier.size(17.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(color = muted.copy(alpha = .25f))
+                                Surface(
+                                    onClick = { drawerOpen = false; screen = "settings" },
+                                    color = Color.Transparent,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Settings, null, tint = foreground)
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(tr("Settings", "Настройки"), color = foreground)
+                                    }
+                                }
+                            }
+                            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)).clickable { drawerOpen = false })
+                        }
+                    }
+                }
+
+                "settings" -> SettingsScreen(
+                    tr = ::tr, foreground = foreground, muted = muted, panel = panel,
+                    username = username, onAccount = { screen = "account" },
+                    onPersonalization = { screen = "personalization" },
+                    language = language, onLanguage = { language = it; prefs.edit().putString("language", it).apply() },
+                    themeDark = themeDark, onTheme = { themeDark = it; prefs.edit().putBoolean("dark", it).apply() },
+                    onDeleteAll = { confirmDeleteAll = true },
+                    onBack = { screen = "chat" }
+                )
+
+                "account" -> AccountScreen(
+                    context = context, tr = ::tr, foreground = foreground, muted = muted, panel = panel,
+                    username = username, onUsername = { username = it },
+                    avatarUri = avatarUri, onPickAvatar = { pickAvatar.launch("image/*") },
+                    onSave = { prefs.edit().putString("username", username).apply(); screen = "settings" },
+                    onBack = { screen = "settings" }
+                )
+
+                "personalization" -> PersonalizationScreen(
+                    tr = ::tr, foreground = foreground, muted = muted,
+                    about = aboutMe, onAbout = { aboutMe = it },
+                    instructions = customInstructions, onInstructions = { customInstructions = it },
+                    style = responseStyle, onStyle = { responseStyle = it },
+                    onSave = {
+                        prefs.edit().putString("about", aboutMe)
+                            .putString("instructions", customInstructions)
+                            .putString("style", responseStyle).apply()
+                        screen = "settings"
+                    },
+                    onBack = { screen = "settings" }
+                )
+            }
+
+            if (editingMessageId != null) {
+                AlertDialog(
+                    onDismissRequest = { editingMessageId = null },
+                    title = { Text(tr("Edit message", "Изменить сообщение")) },
+                    text = {
+                        OutlinedTextField(
+                            value = editText,
+                            onValueChange = { editText = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 3,
+                            maxLines = 7
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val chat = chats.firstOrNull { it.id == currentChatId }
+                            if (chat != null) {
+                                val updated = chat.copy(messages = chat.messages.map {
+                                    if (it.id == editingMessageId) it.copy(text = editText, edited = true) else it
+                                })
+                                saveChats(chats.map { if (it.id == chat.id) updated else it })
+                            }
+                            editingMessageId = null
+                        }) { Text(tr("Save", "Сохранить")) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { editingMessageId = null }) { Text(tr("Cancel", "Отмена")) }
+                    }
+                )
+            }
+
+            if (confirmDeleteChat != null) {
+                AlertDialog(
+                    onDismissRequest = { confirmDeleteChat = null },
+                    title = { Text(tr("Delete chat?", "Удалить чат?")) },
+                    text = { Text(tr("This chat will be permanently deleted.", "Этот чат будет удалён без возможности восстановления.")) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val id = confirmDeleteChat
+                            saveChats(chats.filterNot { it.id == id })
+                            if (currentChatId == id) currentChatId = null
+                            confirmDeleteChat = null
+                        }) { Text(tr("Delete", "Удалить"), color = Color(0xFFE57373)) }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmDeleteChat = null }) { Text(tr("Cancel", "Отмена")) } }
+                )
+            }
+
+            if (confirmDeleteAll) {
+                AlertDialog(
+                    onDismissRequest = { confirmDeleteAll = false },
+                    title = { Text(tr("Delete all chats?", "Удалить все чаты?")) },
+                    text = { Text(tr("This action cannot be undone.", "Это действие нельзя отменить.")) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            saveChats(emptyList())
+                            currentChatId = null
+                            confirmDeleteAll = false
+                            screen = "chat"
+                        }) { Text(tr("Delete all", "Удалить всё"), color = Color(0xFFE57373)) }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { Text(tr("Cancel", "Отмена")) } }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    tr: (String, String) -> String,
+    foreground: Color,
+    muted: Color,
+    panel: Color,
+    username: String,
+    onAccount: () -> Unit,
+    onPersonalization: () -> Unit,
+    language: String,
+    onLanguage: (String) -> Unit,
+    themeDark: Boolean,
+    onTheme: (Boolean) -> Unit,
+    onDeleteAll: () -> Unit,
+    onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(AppBg).verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Header(tr("Settings", "Настройки"), foreground, onBack)
+        Spacer(Modifier.height(20.dp))
+        Surface(onClick = onAccount, color = panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(PanelLight), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Person, null, tint = MainText, modifier = Modifier.size(27.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(username, color = foreground, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                    Text(tr("Account", "Аккаунт"), color = muted, fontSize = 13.sp)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = muted)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        Text(tr("Preferences", "Предпочтения"), color = muted, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.clip(RoundedCornerShape(18.dp)).background(panel).padding(16.dp)) {
+            Text(tr("Language", "Язык"), color = foreground, fontWeight = FontWeight.Medium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = language == "English", onClick = { onLanguage("English") }, label = { Text("English") })
+                FilterChip(selected = language == "Русский", onClick = { onLanguage("Русский") }, label = { Text("Русский") })
+            }
+            HorizontalDivider(color = muted.copy(alpha = .2f), modifier = Modifier.padding(vertical = 12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Dark theme", "Тёмная тема"), color = foreground)
+                    Text(tr("Use a dark interface", "Использовать тёмное оформление"), color = muted, fontSize = 12.sp)
+                }
+                Switch(checked = themeDark, onCheckedChange = onTheme)
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Surface(onClick = onPersonalization, color = panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Tune, null, tint = foreground)
+                Spacer(Modifier.width(12.dp))
+                Text(tr("Personalization", "Персонализация"), color = foreground, modifier = Modifier.weight(1f))
+                Icon(Icons.Default.ChevronRight, null, tint = muted)
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        TextButton(onClick = onDeleteAll) {
+            Icon(Icons.Default.DeleteOutline, null, tint = Color(0xFFE57373))
+            Spacer(Modifier.width(8.dp))
+            Text(tr("Delete all chats", "Удалить все чаты"), color = Color(0xFFE57373))
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("OverlayAI • Prototype", color = muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun AccountScreen(
+    context: Context,
+    tr: (String, String) -> String,
+    foreground: Color,
+    muted: Color,
+    panel: Color,
+    username: String,
+    onUsername: (String) -> Unit,
+    avatarUri: String?,
+    onPickAvatar: () -> Unit,
+    onSave: () -> Unit,
+    onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(AppBg).padding(20.dp)) {
+        Header(tr("Account", "Аккаунт"), foreground, onBack)
+        Spacer(Modifier.height(30.dp))
+        val avatarBitmap = remember(avatarUri) {
+        if (avatarUri == null) null else runCatching {
+            context.contentResolver.openInputStream(Uri.parse(avatarUri))?.use { BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box {
+                Box(Modifier.size(112.dp).clip(CircleShape).background(PanelLight), contentAlignment = Alignment.Center) {
+                    if (avatarBitmap != null) {
+                        Image(
+                            bitmap = avatarBitmap.asImageBitmap(),
+                            contentDescription = tr("Profile photo", "Фото профиля"),
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Icon(Icons.Default.Person, null, tint = MainText, modifier = Modifier.size(60.dp))
+                    }
+                }
+                Surface(
+                    onClick = onPickAvatar,
+                    color = Color.White,
+                    shape = CircleShape,
+                    modifier = Modifier.align(Alignment.BottomEnd).size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Add, null, tint = Color.Black)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(30.dp))
+        Text(tr("Username", "Имя пользователя"), color = muted, fontSize = 13.sp)
+        OutlinedTextField(value = username, onValueChange = onUsername, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Spacer(Modifier.height(10.dp))
+        Text(tr("Email is not connected", "Электронная почта не подключена"), color = muted, fontSize = 13.sp)
+        Spacer(Modifier.weight(1f))
+        Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+            Text(tr("Save changes", "Сохранить изменения"))
+        }
+    }
+}
+
+@Composable
+private fun PersonalizationScreen(
+    tr: (String, String) -> String,
+    foreground: Color,
+    muted: Color,
+    about: String,
+    onAbout: (String) -> Unit,
+    instructions: String,
+    onInstructions: (String) -> Unit,
+    style: String,
+    onStyle: (String) -> Unit,
+    onSave: () -> Unit,
+    onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(AppBg).verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Header(tr("Personalization", "Персонализация"), foreground, onBack)
+        Spacer(Modifier.height(22.dp))
+        Text(tr("About you", "О вас"), color = foreground, fontWeight = FontWeight.Medium)
+        OutlinedTextField(
+            value = about,
+            onValueChange = onAbout,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(tr("What should OverlayAI know about you?", "Что OverlayAI должен знать о вас?")) },
+            minLines = 3,
+            maxLines = 5
+        )
+        Spacer(Modifier.height(18.dp))
+        Text(tr("Response style", "Стиль ответов"), color = foreground, fontWeight = FontWeight.Medium)
+        listOf("Default", "Concise", "Detailed", "Formal").forEach { option ->
+            Row(
+                Modifier.fillMaxWidth().clickable { onStyle(option) }.padding(vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RadioButton(selected = style == option, onClick = { onStyle(option) })
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when (option) {
+                        "Concise" -> tr("Concise", "Краткий")
+                        "Detailed" -> tr("Detailed", "Подробный")
+                        "Formal" -> tr("Formal", "Формальный")
+                        else -> tr("Default", "По умолчанию")
+                    },
+                    color = foreground
+                )
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(tr("Custom instructions", "Пользовательские инструкции"), color = foreground, fontWeight = FontWeight.Medium)
+        OutlinedTextField(
+            value = instructions,
+            onValueChange = onInstructions,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(tr("How should the assistant respond?", "Как должен отвечать помощник?")) },
+            minLines = 4,
+            maxLines = 8
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+            Text(tr("Save", "Сохранить"))
+        }
+    }
+}
+
+@Composable
+private fun Header(title: String, foreground: Color, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = foreground) }
+        Spacer(Modifier.width(8.dp))
+        Text(title, color = foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+OVERLAYAI_KOTLIN_EOF
+          echo "MainActivity.kt installed: $(wc -l < "$TARGET") lines"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --stacktrace
+          else
+            gradle assembleDebug --stacktrace
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OverlayAI-debug-apk
+          path: |
+            ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
