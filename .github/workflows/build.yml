@@ -17,6 +17,11 @@ jobs:
       - name: Extract project
         run: unzip -o OverlayAI.zip
 
+      - name: Show project files
+        run: |
+          echo "Project structure:"
+          find OverlayAI -maxdepth 6 -type f | head -100
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
