@@ -115,6 +115,7 @@ private fun OverlayApp(context: Context) {
             }
         }.getOrDefault(emptyList()))
     }
+    val authScope = rememberCoroutineScope()
     val cloudSyncMutex = remember { kotlinx.coroutines.sync.Mutex() }
     fun writeLocalChats(next: List<ChatItem>) {
         chats = next
@@ -152,7 +153,6 @@ private fun OverlayApp(context: Context) {
     var authError by remember { mutableStateOf("") }
     var authLoading by remember { mutableStateOf(false) }
     var authUserEmail by remember { mutableStateOf(prefs.getString("auth_email", "") ?: "") }
-    val authScope = rememberCoroutineScope()
     var drawer by remember { mutableStateOf(false) }
     var currentId by remember { mutableStateOf<String?>(null) }
     var input by remember { mutableStateOf("") }
