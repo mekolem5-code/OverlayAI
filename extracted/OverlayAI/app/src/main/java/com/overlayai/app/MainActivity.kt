@@ -483,7 +483,7 @@ private fun SettingsPage(
         PageHeader(tr("Settings", "Настройки"), onBack)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Surface1).clickable { onAccount() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            AvatarView(null, username, 46.dp)
+            AvatarView(avatarUri, username, 46.dp)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text(username, color = MainText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
