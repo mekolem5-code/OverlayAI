@@ -147,11 +147,11 @@ private fun OverlayApp(context: Context) {
 
     MaterialTheme(
         shapes = Shapes(
-            extraSmall = RoundedCornerShape(50.dp),
-            small = RoundedCornerShape(50.dp),
-            medium = RoundedCornerShape(50.dp),
-            large = RoundedCornerShape(50.dp),
-            extraLarge = RoundedCornerShape(50.dp)
+            extraSmall = RoundedCornerShape(24.dp),
+            small = RoundedCornerShape(24.dp),
+            medium = RoundedCornerShape(24.dp),
+            large = RoundedCornerShape(24.dp),
+            extraLarge = RoundedCornerShape(24.dp)
         ),
         colorScheme = darkColorScheme(
         primary = Color(0xFFE7E7E8),
@@ -172,14 +172,14 @@ private fun OverlayApp(context: Context) {
                             Spacer(Modifier.width(8.dp))
                             Box {
                                 Row(
-                                    Modifier.clip(RoundedCornerShape(50.dp)).background(Surface1).clickable { showModel = true }.padding(horizontal = 14.dp, vertical = 9.dp),
+                                    Modifier.clip(RoundedCornerShape(24.dp)).background(Surface1).clickable { showModel = true }.padding(horizontal = 14.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(model, color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                                     Spacer(Modifier.width(6.dp))
                                     Icon(if (showModel) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null, tint = MutedText, modifier = Modifier.size(18.dp))
                                 }
-                                DropdownMenu(expanded = showModel, onDismissRequest = { showModel = false }, modifier = Modifier.clip(RoundedCornerShape(50.dp)).background(Surface2)) {
+                                DropdownMenu(expanded = showModel, onDismissRequest = { showModel = false }, modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Surface2)) {
                                     listOf("Default", "ChatGPT", "Claude", "Gemini").forEach { option ->
                                         DropdownMenuItem(leadingIcon = { Box(Modifier.size(8.dp).clip(CircleShape).background(if (model == option) MainText else MutedText.copy(alpha = .35f))) }, text = { Text(option, color = MainText) }, onClick = { model = option; prefs.edit().putString("model", option).apply(); showModel = false })
                                     }
@@ -212,7 +212,7 @@ private fun OverlayApp(context: Context) {
                                             Box {
                                                 Box(
                                                     Modifier.widthIn(max = 310.dp)
-                                                        .clip(RoundedCornerShape(50.dp))
+                                                        .clip(RoundedCornerShape(24.dp))
                                                         .background(Surface2)
                                                         .combinedClickable(
                                                             onClick = { },
@@ -227,7 +227,7 @@ private fun OverlayApp(context: Context) {
                                                 DropdownMenu(
                                                     expanded = contextMessageIndex == index,
                                                     onDismissRequest = { contextMessageIndex = null },
-                                                    modifier = Modifier.clip(RoundedCornerShape(50.dp)).background(Surface3)
+                                                    modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Surface3)
                                                 ) {
                                                     DropdownMenuItem(
                                                         text = { Text("Copy   ⧉", color = MainText) },
@@ -277,7 +277,7 @@ private fun OverlayApp(context: Context) {
                                                 Icon(Icons.Default.ThumbDownOffAlt, null, tint = MutedText, modifier = Modifier.size(17.dp))
                                             }
                                             Row(
-                                                Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50.dp)).background(Surface1).padding(horizontal = 9.dp, vertical = 4.dp),
+                                                Modifier.padding(top = 8.dp).clip(RoundedCornerShape(24.dp)).background(Surface1).padding(horizontal = 9.dp, vertical = 4.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text("‹", color = MutedText, modifier = Modifier.clickable {
@@ -298,7 +298,7 @@ private fun OverlayApp(context: Context) {
                             if (attachments.isNotEmpty()) {
                                 Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     attachments.forEachIndexed { i, _ ->
-                                        Row(Modifier.clip(RoundedCornerShape(50.dp)).background(Surface2).padding(start = 9.dp, end = 4.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.clip(RoundedCornerShape(24.dp)).background(Surface2).padding(start = 9.dp, end = 4.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Default.AttachFile, null, tint = MutedText, modifier = Modifier.size(14.dp))
                                             Text(tr("File ${i + 1}", "Файл ${i + 1}"), color = MainText, fontSize = 11.sp)
                                             Icon(Icons.Default.Close, null, tint = MutedText, modifier = Modifier.size(16.dp).clickable { attachments = attachments.filterIndexed { ix, _ -> ix != i } })
@@ -307,12 +307,12 @@ private fun OverlayApp(context: Context) {
                                 }
                             }
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(50.dp)).background(Surface2).padding(horizontal = 5.dp, vertical = 5.dp),
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface2).padding(horizontal = 5.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box {
                                     RoundIconButton(Icons.Default.Add, tr("Attach", "Прикрепить")) { showAttach = true }
-                                    DropdownMenu(expanded = showAttach, onDismissRequest = { showAttach = false }, modifier = Modifier.clip(RoundedCornerShape(50.dp)).background(Surface2)) {
+                                    DropdownMenu(expanded = showAttach, onDismissRequest = { showAttach = false }, modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Surface2)) {
                                         DropdownMenuItem(leadingIcon = { Icon(Icons.Default.PhotoLibrary, null, tint = MainText) }, text = { Text(tr("Gallery", "Галерея"), color = MainText) }, onClick = { showAttach = false; imagePicker.launch("image/*") })
                                         DropdownMenuItem(leadingIcon = { Icon(Icons.Default.InsertDriveFile, null, tint = MainText) }, text = { Text(tr("File", "Файл"), color = MainText) }, onClick = { showAttach = false; filePicker.launch("*/*") })
                                         DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Videocam, null, tint = MainText) }, text = { Text(tr("Video", "Видео"), color = MainText) }, onClick = { showAttach = false; filePicker.launch("video/*") })
@@ -424,7 +424,7 @@ private fun OverlayApp(context: Context) {
             if (drawer) {
                 Row(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .58f))) {
                     Column(
-                        Modifier.fillMaxHeight().fillMaxWidth(.86f).clip(RoundedCornerShape(topEnd = 36.dp, bottomEnd = 36.dp)).background(DrawerBg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
+                        Modifier.fillMaxHeight().fillMaxWidth(.86f).clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)).background(DrawerBg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("OverlayAI", color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -432,7 +432,7 @@ private fun OverlayApp(context: Context) {
                             RoundIconButton(Icons.Default.Edit, tr("New chat", "Новый чат")) { newChat() }
                         }
                         Spacer(Modifier.height(18.dp))
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50.dp)).background(Surface1).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Search, null, tint = MutedText)
                             BasicTextField(search, { search = it }, Modifier.weight(1f).padding(12.dp), textStyle = androidx.compose.ui.text.TextStyle(color = MainText, fontSize = 14.sp), decorationBox = { inner ->
                                 Box { if (search.isEmpty()) Text(tr("Search chats", "Поиск чатов"), color = MutedText); inner() }
@@ -443,7 +443,7 @@ private fun OverlayApp(context: Context) {
                         LazyColumn(Modifier.weight(1f)) {
                             items(chats.filter { chat -> search.isBlank() || chat.messages.firstOrNull()?.contains(search, true) == true }) { chat ->
                                 val title = chat.messages.firstOrNull()?.removePrefix("U|")?.substringBefore("\n")?.ifBlank { tr("New chat", "Новый чат") } ?: tr("New chat", "Новый чат")
-                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50.dp)).clickable { currentId = chat.id; drawer = false }.padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { currentId = chat.id; drawer = false }.padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(title, color = MainText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                     Box {
                                         Icon(Icons.Default.MoreHoriz, null, tint = MutedText, modifier = Modifier.clickable { showChatMenu = chat.id }.padding(5.dp))
@@ -460,14 +460,14 @@ private fun OverlayApp(context: Context) {
                         }
                         HorizontalDivider(color = Surface3)
                         Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50.dp)).background(Surface1).clickable { page = "account"; drawer = false }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).clickable { page = "account"; drawer = false }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             AvatarView(avatarUri, username, 38.dp)
                             Spacer(Modifier.width(11.dp))
                             Text(username, color = MainText, fontSize = 15.sp, modifier = Modifier.weight(1f))
                             Icon(Icons.Default.ChevronRight, null, tint = MutedText)
                         }
                         Spacer(Modifier.height(6.dp))
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50.dp)).clickable { page = "settings"; drawer = false }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { page = "settings"; drawer = false }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Settings, null, tint = MutedText)
                             Spacer(Modifier.width(12.dp))
                             Text(tr("Settings", "Настройки"), color = MainText, fontSize = 14.sp)
@@ -510,7 +510,7 @@ private fun OverlayApp(context: Context) {
                     kotlinx.coroutines.delay(1300)
                     notice = ""
                 }
-                Text(notice, color = MainText, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 90.dp).clip(RoundedCornerShape(50.dp)).background(Surface3).padding(horizontal = 16.dp, vertical = 9.dp), fontSize = 12.sp)
+                Text(notice, color = MainText, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 90.dp).clip(RoundedCornerShape(24.dp)).background(Surface3).padding(horizontal = 16.dp, vertical = 9.dp), fontSize = 12.sp)
             }
         }
     }
@@ -525,7 +525,7 @@ private fun RoundIconButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
 
 @Composable
 private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.clip(RoundedCornerShape(50.dp)).background(if (selected) Surface3 else Color.Transparent).clickable { onClick() }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.clip(RoundedCornerShape(24.dp)).background(if (selected) Surface3 else Color.Transparent).clickable { onClick() }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (label == "Thinking") Icons.Default.Psychology else Icons.Default.Bolt, null, tint = if (selected) MainText else MutedText, modifier = Modifier.size(14.dp))
         Text(label, color = if (selected) MainText else MutedText, fontSize = 12.sp, modifier = Modifier.padding(start = if (label == "Thinking") 5.dp else 0.dp))
     }
@@ -549,7 +549,7 @@ private fun SettingsPage(
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
         PageHeader(tr("Settings", "Настройки"), onBack)
         Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50.dp)).background(Surface1).clickable { onAccount() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).clickable { onAccount() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             AvatarView(avatarUri, username, 46.dp)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
@@ -560,7 +560,7 @@ private fun SettingsPage(
         }
         Spacer(Modifier.height(28.dp))
         Text(tr("App", "Приложение"), color = MutedText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(50.dp)).background(Surface1).padding(horizontal = 14.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).padding(horizontal = 14.dp)) {
             SettingsRow(Icons.Default.Language, tr("Language", "Язык"), language, onLanguage)
             HorizontalDivider(color = Surface3.copy(alpha = .5f))
             SettingsRow(Icons.Default.WbSunny, tr("Theme", "Тема"), "Dark", onTheme)
@@ -568,7 +568,7 @@ private fun SettingsPage(
             SettingsRow(Icons.Default.Menu, tr("Model", "Модель"), "›", onModel)
         }
         Spacer(Modifier.height(18.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(50.dp)).background(Surface1).padding(horizontal = 14.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).padding(horizontal = 14.dp)) {
             SettingsRow(Icons.Default.Logout, tr("Log out", "Выйти"), "", onLogout)
             HorizontalDivider(color = Surface3.copy(alpha = .5f))
             SettingsRow(Icons.Default.DeleteOutline, tr("Delete all chats", "Удалить все чаты"), "", onDeleteAll, danger = true)
@@ -590,7 +590,7 @@ private fun AccountPage(tr: (String, String) -> String, username: String, avatar
             }
         }
         Spacer(Modifier.height(30.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(50.dp)).background(Surface1).padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Email", "Электронная почта"), color = MainText, fontSize = 14.sp)
                 Spacer(Modifier.weight(1f))
@@ -613,7 +613,7 @@ private fun SimplePage(title: String, onBack: () -> Unit, content: @Composable C
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
         PageHeader(title, onBack)
         Spacer(Modifier.height(22.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(50.dp)).background(Surface1).padding(16.dp), content = content)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).padding(16.dp), content = content)
     }
 }
 
@@ -638,7 +638,7 @@ private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 
 @Composable
 private fun SelectRow(label: String, trailing: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50.dp)).clickable { onClick() }.padding(horizontal = 12.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { onClick() }.padding(horizontal = 12.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = MainText, fontSize = 15.sp, modifier = Modifier.weight(1f))
         Text(trailing, color = MutedText, fontSize = 16.sp)
     }
@@ -646,7 +646,7 @@ private fun SelectRow(label: String, trailing: String, onClick: () -> Unit) {
 
 @Composable
 private fun PrimaryButton(label: String, onClick: () -> Unit) {
-    Button(onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE7E7E8), contentColor = AppBg), shape = RoundedCornerShape(50.dp)) {
+    Button(onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE7E7E8), contentColor = AppBg), shape = RoundedCornerShape(24.dp)) {
         Text(label, fontWeight = FontWeight.SemiBold)
     }
 }
