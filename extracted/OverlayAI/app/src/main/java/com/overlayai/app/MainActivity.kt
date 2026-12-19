@@ -58,7 +58,7 @@ private val MainText = Color(0xFFF4F4F5)
 private val MutedText = Color(0xFFA5A6AA)
 private val Danger = Color(0xFFDF6268)
 
-private data class ChatItem(val id: String, val messages: List<String>)
+private data class ChatItem(val id: String, val messages: List<String>, val title: String = "", val pinned: Boolean = false, val createdAt: Long = System.currentTimeMillis())
 
 private const val VERSION_MARKER = "[[OVERLAYAI_VERSIONS]]"
 private fun messageVersions(raw: String): List<String> {
@@ -97,14 +97,14 @@ private fun OverlayApp(context: Context) {
             (0 until a.length()).map { i ->
                 val o = a.getJSONObject(i)
                 val m = o.getJSONArray("messages")
-                ChatItem(o.getString("id"), (0 until m.length()).map { m.getString(it) }.filter { it.startsWith("U|") })
+                ChatItem(o.getString("id"), (0 until m.length()).map { m.getString(it) }.filter { it.startsWith("U|") }, o.optString("title", ""), o.optBoolean("pinned", false), o.optLong("createdAt", System.currentTimeMillis()))
             }
         }.getOrDefault(emptyList()))
     }
     fun saveChats(next: List<ChatItem>) {
         chats = next
         val a = JSONArray()
-        next.forEach { chat -> a.put(JSONObject().put("id", chat.id).put("messages", JSONArray(chat.messages))) }
+        next.forEach { chat -> a.put(JSONObject().put("id", chat.id).put("messages", JSONArray(chat.messages)).put("title", chat.title).put("pinned", chat.pinned).put("createdAt", chat.createdAt)) }
         prefs.edit().putString("chats", a.toString()).apply()
     }
 
@@ -124,6 +124,8 @@ private fun OverlayApp(context: Context) {
     var showAttach by remember { mutableStateOf(false) }
     var showModel by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf<String?>(null) }
+    var renamingChatId by remember { mutableStateOf<String?>(null) }
+    var chatRenameText by remember { mutableStateOf("") }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var confirmDeleteAccount by remember { mutableStateOf(false) }
     var showLogout by remember { mutableStateOf(false) }
@@ -420,7 +422,7 @@ private fun OverlayApp(context: Context) {
                                         val fileText = if (attachments.isEmpty()) "" else "\n\n[Files:" + attachments.joinToString("|") + "]"
                                         val userMessage = "U|" + input.trim() + fileText
                                         val old = chats.firstOrNull { it.id == id }
-                                        val updated = ChatItem(id, (old?.messages ?: emptyList()) + userMessage)
+                                        val updated = (old ?: ChatItem(id, emptyList())).copy(messages = (old?.messages ?: emptyList()) + userMessage)
                                         saveChats(listOf(updated) + chats.filterNot { it.id == id })
                                         currentId = id
                                         input = ""
@@ -535,47 +537,53 @@ private fun OverlayApp(context: Context) {
                     Column(
                         Modifier.fillMaxHeight().fillMaxWidth(.86f).clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)).background(DrawerBg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("OverlayAI", color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.weight(1f))
-                            RoundIconButton(Icons.Default.Edit, tr("New chat", "Новый чат")) { newChat() }
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { page = "account"; drawer = false }.padding(horizontal = 4.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AvatarView(avatarUri, username, 40.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(username, color = MainText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Icon(Icons.Default.ChevronRight, null, tint = MutedText, modifier = Modifier.size(22.dp))
                         }
-                        Spacer(Modifier.height(18.dp))
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Search, null, tint = MutedText)
-                            BasicTextField(search, { search = it }, Modifier.weight(1f).padding(12.dp), textStyle = androidx.compose.ui.text.TextStyle(color = MainText, fontSize = 14.sp), decorationBox = { inner ->
-                                Box { if (search.isEmpty()) Text(tr("Search chats", "Поиск чатов"), color = MutedText); inner() }
+                        Spacer(Modifier.height(15.dp))
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Search, null, tint = MutedText, modifier = Modifier.size(19.dp))
+                            BasicTextField(search, { search = it }, Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 13.dp), textStyle = androidx.compose.ui.text.TextStyle(color = MainText, fontSize = 14.sp), decorationBox = { inner ->
+                                Box { if (search.isEmpty()) Text("Search", color = MutedText); inner() }
                             })
                         }
-                        Spacer(Modifier.height(12.dp))
-                        Text(tr("Your chats", "Ваши чаты"), color = MutedText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
-                        LazyColumn(Modifier.weight(1f)) {
-                            items(chats.filter { chat -> search.isBlank() || chat.messages.firstOrNull()?.contains(search, true) == true }) { chat ->
-                                val title = chat.messages.firstOrNull()?.removePrefix("U|")?.substringBefore("\n")?.ifBlank { tr("New chat", "Новый чат") } ?: tr("New chat", "Новый чат")
-                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { currentId = chat.id; drawer = false }.padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(title, color = MainText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    Box {
-                                        Icon(Icons.Default.MoreHoriz, null, tint = MutedText, modifier = Modifier.clickable { showChatMenu = chat.id }.padding(5.dp))
-                                        DropdownMenu(expanded = showChatMenu == chat.id, onDismissRequest = { showChatMenu = null }, modifier = Modifier.background(Surface2)) {
-                                            DropdownMenuItem(text = { Text(tr("Delete chat", "Удалить чат"), color = Danger) }, onClick = {
-                                                saveChats(chats.filterNot { it.id == chat.id })
-                                                if (currentId == chat.id) currentId = null
-                                                showChatMenu = null
-                                            })
-                                        }
+                        Spacer(Modifier.height(14.dp))
+                        val now = java.time.LocalDate.now()
+                        val visibleChats = chats.filter { chat ->
+                            val title = chat.title.ifBlank { chat.messages.firstOrNull()?.removePrefix("U|")?.substringBefore("\n") ?: tr("New chat", "Новый чат") }
+                            search.isBlank() || title.contains(search, true)
+                        }
+                        val pinnedChats = visibleChats.filter { it.pinned }.sortedByDescending { it.createdAt }
+                        val unpinnedChats = visibleChats.filterNot { it.pinned }
+                        val groups = listOf(
+                            tr("Today", "Сегодня") to unpinnedChats.filter { java.time.Instant.ofEpochMilli(it.createdAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == now },
+                            tr("Yesterday", "Вчера") to unpinnedChats.filter { java.time.Instant.ofEpochMilli(it.createdAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == now.minusDays(1) },
+                            tr("7 days", "7 дней") to unpinnedChats.filter { val d = java.time.Instant.ofEpochMilli(it.createdAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate(); d < now.minusDays(1) && d >= now.minusDays(7) },
+                            tr("Month", "Месяц") to unpinnedChats.filter { val d = java.time.Instant.ofEpochMilli(it.createdAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate(); d < now.minusDays(7) && d >= now.minusDays(30) },
+                            tr("Older", "Ранее") to unpinnedChats.filter { java.time.Instant.ofEpochMilli(it.createdAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() < now.minusDays(30) }
+                        )
+                        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (pinnedChats.isNotEmpty()) {
+                                item { Text("Pin", color = MutedText, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 9.dp, top = 7.dp, bottom = 4.dp)) }
+                                items(pinnedChats, key = { it.id }) { chat -> ChatDrawerRow(chat, currentId == chat.id, tr("New chat", "Новый чат"), { currentId = chat.id; drawer = false }, { showChatMenu = chat.id }, { showChatMenu = chat.id }, { showChatMenu = null }, tr) }
+                            }
+                            groups.forEach { (label, itemsInGroup) ->
+                                if (itemsInGroup.isNotEmpty()) {
+                                    item { Text(label, color = MutedText.copy(alpha = .78f), fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 9.dp, top = 12.dp, bottom = 4.dp)) }
+                                    items(itemsInGroup, key = { it.id }) { chat ->
+                                        ChatDrawerRow(chat, currentId == chat.id, tr("New chat", "Новый чат"), { currentId = chat.id; drawer = false }, { showChatMenu = chat.id }, { showChatMenu = chat.id }, { showChatMenu = null }, tr)
                                     }
                                 }
                             }
                         }
                         HorizontalDivider(color = Surface3)
-                        Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).clickable { page = "account"; drawer = false }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AvatarView(avatarUri, username, 38.dp)
-                            Spacer(Modifier.width(11.dp))
-                            Text(username, color = MainText, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                            Icon(Icons.Default.ChevronRight, null, tint = MutedText)
-                        }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { page = "settings"; drawer = false }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Settings, null, tint = MutedText)
                             Spacer(Modifier.width(12.dp))
@@ -586,6 +594,28 @@ private fun OverlayApp(context: Context) {
                 }
             }
 
+            if (renamingChatId != null) {
+                val target = chats.firstOrNull { it.id == renamingChatId }
+                Dialog(onDismissRequest = { renamingChatId = null }) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Surface2).padding(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+                        Text(tr("Rename chat", "Переименовать чат"), color = MainText, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        OutlinedTextField(
+                            value = chatRenameText, onValueChange = { chatRenameText = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = MainText, unfocusedTextColor = MainText, focusedBorderColor = MutedText, unfocusedBorderColor = Surface3, cursorColor = MainText)
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { renamingChatId = null }) { Text(tr("Cancel", "Отмена"), color = MutedText) }
+                            Spacer(Modifier.width(8.dp))
+                            Button(onClick = {
+                                if (target != null) saveChats(chats.map { if (it.id == target.id) it.copy(title = chatRenameText.trim()) else it })
+                                renamingChatId = null
+                            }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE7E7E8), contentColor = Color(0xFF202020)), shape = RoundedCornerShape(50)) {
+                                Text(tr("Save", "Сохранить"), fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
+            }
             if (confirmDeleteAll) {
                 AlertDialog(
                     onDismissRequest = { confirmDeleteAll = false },
@@ -653,6 +683,35 @@ private fun OverlayApp(context: Context) {
                 }
                 Text(notice, color = MainText, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 90.dp).clip(RoundedCornerShape(24.dp)).background(Surface3).padding(horizontal = 16.dp, vertical = 9.dp), fontSize = 12.sp)
             }
+        }
+    }
+}
+ 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChatDrawerRow(
+    chat: ChatItem,
+    selected: Boolean,
+    fallbackTitle: String,
+    onOpen: () -> Unit,
+    onLongPress: () -> Unit,
+    onMenuOpen: () -> Unit,
+    onMenuClose: () -> Unit,
+    tr: (String, String) -> String
+) {
+    val title = chat.title.ifBlank { chat.messages.firstOrNull()?.removePrefix("U|")?.substringBefore("\n")?.ifBlank { fallbackTitle } ?: fallbackTitle }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(if (selected) Color(0xFF242424) else Color.Transparent)
+            .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
+            .padding(start = 12.dp, end = 7.dp, top = 11.dp, bottom = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (chat.pinned) Icon(Icons.Default.PushPin, null, tint = MutedText, modifier = Modifier.size(15.dp))
+        Text(title, color = MainText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (chat.pinned) 7.dp else 0.dp))
+        Box {
+            Icon(Icons.Default.MoreHoriz, null, tint = MutedText, modifier = Modifier.clickable { onMenuOpen() }.padding(5.dp))
+            DropdownMenu(expanded = false, onDismissRequest = onMenuClose) {}
         }
     }
 }
