@@ -70,7 +70,7 @@ private fun OverlayApp(context: Context) {
             (0 until a.length()).map { i ->
                 val o = a.getJSONObject(i)
                 val m = o.getJSONArray("messages")
-                ChatItem(o.getString("id"), (0 until m.length()).map { m.getString(it) })
+                ChatItem(o.getString("id"), (0 until m.length()).map { m.getString(it) }.filter { it.startsWith("U|") })
             }
         }.getOrDefault(emptyList()))
     }
