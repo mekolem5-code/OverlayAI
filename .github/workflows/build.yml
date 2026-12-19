@@ -51,8 +51,12 @@ jobs:
           import androidx.compose.ui.graphics.asImageBitmap
           import androidx.compose.ui.layout.ContentScale
           import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.IntOffset
           import androidx.compose.ui.unit.dp
           import androidx.compose.ui.unit.sp
+          import androidx.compose.ui.platform.LocalDensity
+          import androidx.compose.ui.window.Popup
+          import androidx.compose.ui.window.PopupProperties
           import androidx.compose.foundation.layout.statusBarsPadding
           import org.json.JSONArray
           import org.json.JSONObject
@@ -269,51 +273,66 @@ jobs:
                                       }
 
                                       if (modelMenu) {
-                                          Column(
-                                              modifier = Modifier
-                                                  .offset(y = 52.dp)
-                                                  .width(190.dp)
-                                                  .clip(RoundedCornerShape(28.dp))
-                                                  .background(modelColor)
-                                                  .padding(6.dp)
+                                          Popup(
+                                              alignment = Alignment.TopStart,
+                                              offset = IntOffset(
+                                                  0,
+                                                  with(LocalDensity.current) {
+                                                      52.dp.roundToPx()
+                                                  }
+                                              ),
+                                              onDismissRequest = {
+                                                  modelMenu = false
+                                              },
+                                              properties = PopupProperties(
+                                                  focusable = true
+                                              )
                                           ) {
-                                              listOf(
-                                                  "Default",
-                                                  "ChatGPT",
-                                                  "Claude",
-                                                  "Gemini"
-                                              ).forEach { m ->
-                                                  Row(
-                                                      modifier = Modifier
-                                                          .fillMaxWidth()
-                                                          .clip(RoundedCornerShape(22.dp))
-                                                          .clickable {
-                                                              model = m
-                                                              prefs.edit()
-                                                                  .putString("model", m)
-                                                                  .apply()
-                                                              modelMenu = false
-                                                          }
-                                                          .padding(
-                                                              horizontal = 14.dp,
-                                                              vertical = 12.dp
-                                                          ),
-                                                      verticalAlignment = Alignment.CenterVertically
-                                                  ) {
-                                                      Text(
-                                                          m,
-                                                          color = white,
-                                                          fontSize = 15.sp
-                                                      )
-                                                      Spacer(Modifier.width(12.dp))
-                                                      Spacer(Modifier.weight(1f))
-                                                      if (model == m) {
-                                                          Box(
-                                                              Modifier
-                                                                  .size(5.dp)
-                                                                  .clip(CircleShape)
-                                                                  .background(white)
+                                              Column(
+                                                  modifier = Modifier
+                                                      .width(190.dp)
+                                                      .clip(RoundedCornerShape(28.dp))
+                                                      .background(modelColor)
+                                                      .padding(6.dp)
+                                              ) {
+                                                  listOf(
+                                                      "Default",
+                                                      "ChatGPT",
+                                                      "Claude",
+                                                      "Gemini"
+                                                  ).forEach { m ->
+                                                      Row(
+                                                          modifier = Modifier
+                                                              .fillMaxWidth()
+                                                              .clip(RoundedCornerShape(22.dp))
+                                                              .clickable {
+                                                                  model = m
+                                                                  prefs.edit()
+                                                                      .putString("model", m)
+                                                                      .apply()
+                                                                  modelMenu = false
+                                                              }
+                                                              .padding(
+                                                                  horizontal = 14.dp,
+                                                                  vertical = 12.dp
+                                                              ),
+                                                          verticalAlignment = Alignment.CenterVertically
+                                                      ) {
+                                                          Text(
+                                                              m,
+                                                              color = white,
+                                                              fontSize = 15.sp
                                                           )
+                                                          Spacer(Modifier.width(14.dp))
+                                                          Spacer(Modifier.weight(1f))
+                                                          if (model == m) {
+                                                              Box(
+                                                                  Modifier
+                                                                      .size(5.dp)
+                                                                      .clip(CircleShape)
+                                                                      .background(white)
+                                                              )
+                                                          }
                                                       }
                                                   }
                                               }
@@ -420,8 +439,7 @@ jobs:
                                           LocalImage(
                                               context = context,
                                               uriString = attachment,
-                                              modifier = Modifier
-                                                  .size(92.dp)
+                                              modifier = Modifier.size(92.dp)
                                           )
 
                                           IconButton(
@@ -474,56 +492,131 @@ jobs:
                                       DropdownMenu(
                                           expanded = attachMenu,
                                           onDismissRequest = { attachMenu = false },
-                                          modifier = Modifier
-                                              .background(modelColor)
+                                          modifier = Modifier.background(modelColor),
+                                          shape = RoundedCornerShape(28.dp),
+                                          containerColor = modelColor,
+                                          tonalElevation = 0.dp,
+                                          shadowElevation = 0.dp
                                       ) {
-                                          listOf(
-                                              tr("Gallery", "Галерея") to "image/*",
-                                              tr("File", "Файл") to "*/*",
-                                              tr("Video", "Видео") to "video/*"
-                                          ).forEach { (label, mime) ->
-                                              DropdownMenuItem(
-                                                  text = { Text(label, color = white) },
-                                                  onClick = {
+                                          Row(
+                                              modifier = Modifier
+                                                  .fillMaxWidth()
+                                                  .clickable {
                                                       attachMenu = false
-                                                      picker.launch(mime)
+                                                      picker.launch("image/*")
                                                   }
+                                                  .padding(
+                                                      horizontal = 16.dp,
+                                                      vertical = 12.dp
+                                                  ),
+                                              verticalAlignment = Alignment.CenterVertically
+                                          ) {
+                                              Icon(
+                                                  Icons.Default.Image,
+                                                  contentDescription = null,
+                                                  tint = white
+                                              )
+                                              Spacer(Modifier.width(14.dp))
+                                              Text(
+                                                  tr("Gallery", "Галерея"),
+                                                  color = white
                                               )
                                           }
 
-                                          HorizontalDivider(color = Color(0xFF454545))
+                                          Row(
+                                              modifier = Modifier
+                                                  .fillMaxWidth()
+                                                  .clickable {
+                                                      attachMenu = false
+                                                      picker.launch("*/*")
+                                                  }
+                                                  .padding(
+                                                      horizontal = 16.dp,
+                                                      vertical = 12.dp
+                                                  ),
+                                              verticalAlignment = Alignment.CenterVertically
+                                          ) {
+                                              Icon(
+                                                  Icons.Default.InsertDriveFile,
+                                                  contentDescription = null,
+                                                  tint = white
+                                              )
+                                              Spacer(Modifier.width(14.dp))
+                                              Text(
+                                                  tr("File", "Файл"),
+                                                  color = white
+                                              )
+                                          }
+
+                                          Row(
+                                              modifier = Modifier
+                                                  .fillMaxWidth()
+                                                  .clickable {
+                                                      attachMenu = false
+                                                      picker.launch("video/*")
+                                                  }
+                                                  .padding(
+                                                      horizontal = 16.dp,
+                                                      vertical = 12.dp
+                                                  ),
+                                              verticalAlignment = Alignment.CenterVertically
+                                          ) {
+                                              Icon(
+                                                  Icons.Default.PlayCircleOutline,
+                                                  contentDescription = null,
+                                                  tint = white
+                                              )
+                                              Spacer(Modifier.width(14.dp))
+                                              Text(
+                                                  tr("Video", "Видео"),
+                                                  color = white
+                                              )
+                                          }
+
+                                          HorizontalDivider(
+                                              color = Color(0xFF454545),
+                                              modifier = Modifier.padding(horizontal = 12.dp)
+                                          )
 
                                           listOf(false, true).forEach { t ->
-                                              DropdownMenuItem(
-                                                  text = {
-                                                      Row(
-                                                          verticalAlignment = Alignment.CenterVertically
-                                                      ) {
-                                                          Text(
-                                                              if (t) tr("Thinking", "Размышление")
-                                                              else tr("Fast", "Быстрый"),
-                                                              color = white
-                                                          )
-
-                                                          Spacer(Modifier.width(12.dp))
-
-                                                          if (thinking == t) {
-                                                              Box(
-                                                                  Modifier
-                                                                      .size(5.dp)
-                                                                      .clip(CircleShape)
-                                                                      .background(white)
-                                                              )
-                                                          }
+                                              Row(
+                                                  modifier = Modifier
+                                                      .fillMaxWidth()
+                                                      .clickable {
+                                                          thinking = t
+                                                          prefs.edit()
+                                                              .putBoolean("thinking", t)
+                                                              .apply()
                                                       }
-                                                  },
-                                                  onClick = {
-                                                      thinking = t
-                                                      prefs.edit()
-                                                          .putBoolean("thinking", t)
-                                                          .apply()
+                                                      .padding(
+                                                          horizontal = 16.dp,
+                                                          vertical = 12.dp
+                                                      ),
+                                                  verticalAlignment = Alignment.CenterVertically
+                                              ) {
+                                                  Icon(
+                                                      if (t) Icons.Default.Psychology
+                                                      else Icons.Default.FlashOn,
+                                                      contentDescription = null,
+                                                      tint = white
+                                                  )
+                                                  Spacer(Modifier.width(14.dp))
+                                                  Text(
+                                                      if (t) tr("Thinking", "Размышление")
+                                                      else tr("Fast", "Быстрый"),
+                                                      color = white
+                                                  )
+                                                  Spacer(Modifier.width(14.dp))
+                                                  Spacer(Modifier.weight(1f))
+                                                  if (thinking == t) {
+                                                      Box(
+                                                          Modifier
+                                                              .size(5.dp)
+                                                              .clip(CircleShape)
+                                                              .background(white)
+                                                      )
                                                   }
-                                              )
+                                              }
                                           }
                                       }
                                   }
