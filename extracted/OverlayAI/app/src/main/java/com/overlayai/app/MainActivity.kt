@@ -512,10 +512,14 @@ private fun OverlayApp(context: Context) {
                                 val ix = editingMessageIndex
                                 if (chat != null && ix != null && ix in chat.messages.indices) {
                                     val original = chat.messages[ix]
-                                    val files = original.substringAfter("\n\n[Files:", "")
-                                    val suffix = if (files.isEmpty()) "" else "\n\n[Files:$files"
-                                    val updatedMessage = "U|" + editMessageText.trim() + suffix
-                                    saveChats(chats.map { if (it.id == chat.id) it.copy(messages = it.messages.toMutableList().also { list -> list[ix] = updatedMessage }) else it })
+                                    val previousVersions = messageVersions(original)
+                                    val nextText = editMessageText.trim()
+                                    if (nextText.isNotBlank() && nextText != previousVersions.last()) {
+                                        val nextVersions = previousVersions + nextText
+                                        val updatedMessage = encodeMessageVersions(nextVersions, messageFiles(original))
+                                        saveChats(chats.map { if (it.id == chat.id) it.copy(messages = it.messages.toMutableList().also { list -> list[ix] = updatedMessage }) else it })
+                                        selectedVersions = selectedVersions + ((chat.id + ":" + ix) to nextVersions.lastIndex)
+                                    }
                                 }
                                 editingMessageIndex = null
                             }
