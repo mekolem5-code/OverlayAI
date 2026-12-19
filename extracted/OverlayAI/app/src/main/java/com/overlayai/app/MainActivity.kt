@@ -461,7 +461,7 @@ private fun OverlayApp(context: Context) {
                     username = username,
                     avatarUri = avatarUri,
                     onBack = { page = "settings" },
-                    onAvatar = { avatarPicker.launch("image/*") },
+                    onAvatar = { avatarPicker.launch(arrayOf("image/*")) },
                     onRename = { renameText = username; page = "rename" }
                 )
                 "rename" -> SimplePage(tr("Username", "Имя пользователя"), { page = "account" }) {
