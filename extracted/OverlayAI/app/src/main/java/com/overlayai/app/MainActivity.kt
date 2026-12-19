@@ -31,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +100,7 @@ private fun OverlayApp(context: Context) {
     var avatarUri by remember { mutableStateOf(prefs.getString("avatar", null)) }
     var renameText by remember { mutableStateOf(username) }
     var attachments by remember { mutableStateOf(listOf<String>()) }
+    var previewUri by remember { mutableStateOf<String?>(null) }
     var showAttach by remember { mutableStateOf(false) }
     var showModel by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf<String?>(null) }
@@ -185,7 +189,7 @@ private fun OverlayApp(context: Context) {
                                     Spacer(Modifier.width(6.dp))
                                     Icon(if (showModel) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null, tint = MutedText, modifier = Modifier.size(18.dp))
                                 }
-                                DropdownMenu(expanded = showModel, onDismissRequest = { showModel = false }, modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Surface2)) {
+                                DropdownMenu(expanded = showModel, onDismissRequest = { showModel = false }, offset = DpOffset(0.dp, 8.dp), modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Surface2)) {
                                     listOf("Default", "ChatGPT", "Claude", "Gemini").forEach { option ->
                                         DropdownMenuItem(leadingIcon = { Box(Modifier.size(8.dp).clip(CircleShape).background(if (model == option) MainText else MutedText.copy(alpha = .35f))) }, text = { Text(option, color = MainText) }, onClick = { model = option; prefs.edit().putString("model", option).apply(); showModel = false })
                                     }
@@ -306,13 +310,17 @@ private fun OverlayApp(context: Context) {
 
                         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 10.dp, vertical = 8.dp)) {
                             if (attachments.isNotEmpty()) {
-                                Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    attachments.forEachIndexed { i, _ ->
-                                        Row(Modifier.clip(RoundedCornerShape(24.dp)).background(Surface2).padding(start = 9.dp, end = 4.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.AttachFile, null, tint = MutedText, modifier = Modifier.size(14.dp))
-                                            Text(tr("File ${i + 1}", "Файл ${i + 1}"), color = MainText, fontSize = 11.sp)
-                                            Icon(Icons.Default.Close, null, tint = MutedText, modifier = Modifier.size(16.dp).clickable { attachments = attachments.filterIndexed { ix, _ -> ix != i } })
-                                        }
+                                Row(
+                                    Modifier.fillMaxWidth().padding(bottom = 8.dp).horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    attachments.forEachIndexed { i, uri ->
+                                        AttachmentThumbnail(
+                                            uriString = uri,
+                                            onPreview = { previewUri = uri },
+                                            onRemove = { attachments = attachments.filterIndexed { ix, _ -> ix != i } }
+                                        )
                                     }
                                 }
                             }
@@ -515,6 +523,38 @@ private fun OverlayApp(context: Context) {
                     containerColor = Surface2
                 )
             }
+            if (previewUri != null) {
+                val contextForPreview = LocalContext.current
+                val previewBitmap = remember(previewUri) {
+                    runCatching {
+                        contextForPreview.contentResolver.openInputStream(Uri.parse(previewUri!!))?.use { BitmapFactory.decodeStream(it) }
+                    }.getOrNull()
+                }
+                Dialog(onDismissRequest = { previewUri = null }) {
+                    Box(
+                        Modifier.fillMaxWidth().height(440.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF171717)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (previewBitmap != null) {
+                            Image(
+                                previewBitmap.asImageBitmap(),
+                                contentDescription = "Image preview",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().padding(14.dp).height(400.dp)
+                            )
+                        } else {
+                            Text(tr("Preview unavailable", "Предпросмотр недоступен"), color = MutedText)
+                        }
+                        IconButton(
+                            onClick = { previewUri = null },
+                            modifier = Modifier.align(Alignment.TopEnd).padding(7.dp).size(30.dp).clip(CircleShape).background(Surface3)
+                        ) {
+                            Icon(Icons.Default.Close, tr("Close preview", "Закрыть предпросмотр"), tint = MainText, modifier = Modifier.size(17.dp))
+                        }
+                    }
+                }
+            }
+
             if (notice.isNotEmpty()) {
                 LaunchedEffect(notice) {
                     kotlinx.coroutines.delay(1300)
@@ -662,6 +702,42 @@ private fun PrimaryButton(label: String, onClick: () -> Unit) {
 }
 
 
+
+@Composable
+private fun AttachmentThumbnail(uriString: String, onPreview: () -> Unit, onRemove: () -> Unit) {
+    val context = LocalContext.current
+    val isImage = remember(uriString) {
+        context.contentResolver.getType(Uri.parse(uriString))?.startsWith("image/") == true
+    }
+    val bitmap = remember(uriString) {
+        if (!isImage) null else runCatching {
+            context.contentResolver.openInputStream(Uri.parse(uriString))?.use { BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+    }
+    Box(
+        Modifier.size(58.dp).clip(RoundedCornerShape(13.dp)).background(Surface2)
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap.asImageBitmap(),
+                contentDescription = "Selected image",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().clickable { onPreview() }
+            )
+        } else {
+            Box(Modifier.fillMaxSize().clickable { onPreview() }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.AttachFile, null, tint = MutedText, modifier = Modifier.size(23.dp))
+            }
+        }
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(3.dp).size(17.dp).clip(CircleShape)
+                .background(Color(0xCC111111)).clickable { onRemove() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Close, "Remove attachment", tint = Color.White, modifier = Modifier.size(12.dp))
+        }
+    }
+}
 
 @Composable
 private fun AttachmentPreview(uriString: String) {
