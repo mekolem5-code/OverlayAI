@@ -1,3 +1,4 @@
+
 name: Build OverlayAI APK
 
 on:
@@ -17,7 +18,7 @@ jobs:
       - name: Extract project
         run: unzip -o OverlayAI.zip
 
-            - name: Find Kotlin files
+      - name: Find Kotlin files
         run: |
           find OverlayAI -type f -name "*.kt"
 
