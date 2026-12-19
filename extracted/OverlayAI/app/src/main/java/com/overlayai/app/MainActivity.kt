@@ -32,6 +32,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
@@ -112,6 +114,7 @@ private fun OverlayApp(context: Context) {
     var selectedVersions by remember { mutableStateOf(mapOf<String, Int>()) }
     var notice by remember { mutableStateOf("") }
     var contextMessageIndex by remember { mutableStateOf<Int?>(null) }
+    var selectingTextMessageIndex by remember { mutableStateOf<Int?>(null) }
     var editingMessageIndex by remember { mutableStateOf<Int?>(null) }
     var editMessageText by remember { mutableStateOf("") }
 
@@ -211,7 +214,12 @@ private fun OverlayApp(context: Context) {
                             }
                         } else {
                             LazyColumn(
-                                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+                                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)
+                                    .pointerInput(selectingTextMessageIndex) {
+                                        detectTapGestures {
+                                            if (selectingTextMessageIndex != null) selectingTextMessageIndex = null
+                                        }
+                                    },
                                 verticalArrangement = Arrangement.spacedBy(18.dp),
                                 contentPadding = PaddingValues(top = 18.dp, bottom = 18.dp)
                             ) {
@@ -226,14 +234,21 @@ private fun OverlayApp(context: Context) {
                                                     Modifier.widthIn(max = 310.dp)
                                                         .clip(RoundedCornerShape(24.dp))
                                                         .background(Surface2)
-                                                        .combinedClickable(
-                                                            onClick = { },
-                                                            onLongClick = { contextMessageIndex = index }
+                                                        .then(
+                                                            if (selectingTextMessageIndex == index) Modifier
+                                                            else Modifier.combinedClickable(
+                                                                onClick = { },
+                                                                onLongClick = { contextMessageIndex = index }
+                                                            )
                                                         )
                                                         .padding(horizontal = 16.dp, vertical = 12.dp)
                                                 ) {
                                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        SelectionContainer {
+                                                        if (selectingTextMessageIndex == index) {
+                                                            SelectionContainer {
+                                                                Text(body.substringBefore("\n\n[Files:"), color = MainText, fontSize = 15.sp)
+                                                            }
+                                                        } else {
                                                             Text(body.substringBefore("\n\n[Files:"), color = MainText, fontSize = 15.sp)
                                                         }
                                                         val attachedUris = body.substringAfter("\n\n[Files:", "").substringBeforeLast("]").split("|").filter { it.startsWith("content://") }
@@ -243,10 +258,12 @@ private fun OverlayApp(context: Context) {
                                                 DropdownMenu(
                                                     expanded = contextMessageIndex == index,
                                                     onDismissRequest = { contextMessageIndex = null },
-                                                    modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Surface3)
+                                                    offset = DpOffset((-76).dp, 0.dp),
+                                                    modifier = Modifier.width(196.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF303030))
                                                 ) {
                                                     DropdownMenuItem(
-                                                        text = { Text("Copy   ⧉", color = MainText) },
+                                                        leadingIcon = { Icon(Icons.Default.ContentCopy, null, tint = MainText) },
+                                                        text = { Text("Copy", color = MainText) },
                                                         onClick = {
                                                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                                             cm.setPrimaryClip(android.content.ClipData.newPlainText("message", body.substringBefore("\n\n[Files:")))
@@ -254,20 +271,25 @@ private fun OverlayApp(context: Context) {
                                                         }
                                                     )
                                                     DropdownMenuItem(
-                                                        text = { Text("Edit   ✎", color = MainText) },
+                                                        leadingIcon = { Icon(Icons.Default.Edit, null, tint = MainText) },
+                                                        text = { Text("Edit", color = MainText) },
                                                         onClick = {
                                                             editingMessageIndex = index
                                                             editMessageText = body.substringBefore("\n\n[Files:")
                                                             contextMessageIndex = null
-                                                            page = "editMessage"
                                                         }
                                                     )
                                                     DropdownMenuItem(
-                                                        text = { Text("Select text   ▣", color = MainText) },
-                                                        onClick = { contextMessageIndex = null }
+                                                        leadingIcon = { Icon(Icons.Default.TextFields, null, tint = MainText) },
+                                                        text = { Text("Select text", color = MainText) },
+                                                        onClick = {
+                                                            selectingTextMessageIndex = index
+                                                            contextMessageIndex = null
+                                                        }
                                                     )
                                                     DropdownMenuItem(
-                                                        text = { Text("Delete   🗑", color = Danger) },
+                                                        leadingIcon = { Icon(Icons.Default.DeleteOutline, null, tint = Danger) },
+                                                        text = { Text("Delete", color = Danger) },
                                                         onClick = {
                                                             val chat = chats.firstOrNull { it.id == currentId }
                                                             if (chat != null) saveChats(chats.map { if (it.id == chat.id) it.copy(messages = it.messages.filterIndexed { ix, _ -> ix != index }) else it })
@@ -393,29 +415,6 @@ private fun OverlayApp(context: Context) {
                     onAvatar = { avatarPicker.launch("image/*") },
                     onRename = { renameText = username; page = "rename" }
                 )
-                "editMessage" -> SimplePage(tr("Edit message", "Изменить сообщение"), { page = "chat"; editingMessageIndex = null }) {
-                    OutlinedTextField(
-                        value = editMessageText,
-                        onValueChange = { editMessageText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 3,
-                        label = { Text(tr("Message", "Сообщение")) }
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    PrimaryButton(tr("Save", "Сохранить")) {
-                        val chat = chats.firstOrNull { it.id == currentId }
-                        val ix = editingMessageIndex
-                        if (chat != null && ix != null && ix in chat.messages.indices) {
-                            val original = chat.messages[ix]
-                            val files = original.substringAfter("\n\n[Files:", "")
-                            val suffix = if (files.isEmpty()) "" else "\n\n[Files:$files"
-                            val updatedMessage = "U|" + editMessageText.trim() + suffix
-                            saveChats(chats.map { if (it.id == chat.id) it.copy(messages = it.messages.toMutableList().also { list -> list[ix] = updatedMessage }) else it })
-                        }
-                        editingMessageIndex = null
-                        page = "chat"
-                    }
-                }
                 "rename" -> SimplePage(tr("Username", "Имя пользователя"), { page = "account" }) {
                     OutlinedTextField(value = renameText, onValueChange = { renameText = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Username", "Имя пользователя")) })
                     Spacer(Modifier.height(12.dp))
@@ -438,6 +437,54 @@ private fun OverlayApp(context: Context) {
                 }
                 "modelSettings" -> SimplePage(tr("Model", "Модель"), { page = "settings" }) {
                     Text(tr("Model providers and API keys will be available here later.", "Поставщики моделей и API-ключи появятся здесь позже."), color = MutedText, fontSize = 14.sp)
+                }
+            }
+
+            if (editingMessageIndex != null) {
+                Dialog(onDismissRequest = { editingMessageIndex = null }) {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(Color(0xFF202020))
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(tr("Edit message", "Изменить сообщение"), color = MainText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(
+                            value = editMessageText,
+                            onValueChange = { editMessageText = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 3,
+                            label = { Text(tr("Message", "Сообщение")) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = MainText,
+                                unfocusedTextColor = MainText,
+                                focusedBorderColor = MutedText,
+                                unfocusedBorderColor = Surface3,
+                                focusedLabelColor = MutedText,
+                                unfocusedLabelColor = MutedText,
+                                cursorColor = MainText
+                            )
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { editingMessageIndex = null }) {
+                                Text(tr("Cancel", "Отмена"), color = MutedText)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            PrimaryButton(tr("Save", "Сохранить")) {
+                                val chat = chats.firstOrNull { it.id == currentId }
+                                val ix = editingMessageIndex
+                                if (chat != null && ix != null && ix in chat.messages.indices) {
+                                    val original = chat.messages[ix]
+                                    val files = original.substringAfter("\n\n[Files:", "")
+                                    val suffix = if (files.isEmpty()) "" else "\n\n[Files:$files"
+                                    val updatedMessage = "U|" + editMessageText.trim() + suffix
+                                    saveChats(chats.map { if (it.id == chat.id) it.copy(messages = it.messages.toMutableList().also { list -> list[ix] = updatedMessage }) else it })
+                                }
+                                editingMessageIndex = null
+                            }
+                        }
+                    }
                 }
             }
 
