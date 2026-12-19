@@ -1,6 +1,7 @@
 package com.overlayai.app
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -124,8 +125,13 @@ private fun OverlayApp(context: Context) {
         saveChats(chats.map { if (it.id == chatId) chat.copy(messages = list) else it })
     }
 
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        attachments = (attachments + uris.map { it.toString() }).take(10)
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri ->
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        attachments = (attachments + uris.map { it.toString() }).distinct().take(10)
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && attachments.size < 10) attachments = attachments + uri.toString()
@@ -220,8 +226,12 @@ private fun OverlayApp(context: Context) {
                                                         )
                                                         .padding(horizontal = 16.dp, vertical = 12.dp)
                                                 ) {
-                                                    SelectionContainer {
-                                                        Text(body.substringBefore("\n\n[Files:"), color = MainText, fontSize = 15.sp)
+                                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        SelectionContainer {
+                                                            Text(body.substringBefore("\n\n[Files:"), color = MainText, fontSize = 15.sp)
+                                                        }
+                                                        val attachedUris = body.substringAfter("\n\n[Files:", "").substringBeforeLast("]").split("|").filter { it.startsWith("content://") }
+                                                        attachedUris.forEach { AttachmentPreview(it) }
                                                     }
                                                 }
                                                 DropdownMenu(
@@ -312,13 +322,13 @@ private fun OverlayApp(context: Context) {
                             ) {
                                 Box {
                                     RoundIconButton(Icons.Default.Add, tr("Attach", "Прикрепить")) { showAttach = true }
-                                    DropdownMenu(expanded = showAttach, onDismissRequest = { showAttach = false }, modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Surface2)) {
-                                        DropdownMenuItem(leadingIcon = { Icon(Icons.Default.PhotoLibrary, null, tint = MainText) }, text = { Text(tr("Gallery", "Галерея"), color = MainText) }, onClick = { showAttach = false; imagePicker.launch("image/*") })
+                                    DropdownMenu(expanded = showAttach, onDismissRequest = { showAttach = false }, modifier = Modifier.width(210.dp).clip(RoundedCornerShape(24.dp)).background(Surface2)) {
+                                        DropdownMenuItem(leadingIcon = { Icon(Icons.Default.PhotoLibrary, null, tint = MainText) }, text = { Text(tr("Gallery", "Галерея"), color = MainText) }, onClick = { showAttach = false; imagePicker.launch(arrayOf("image/*")) })
                                         DropdownMenuItem(leadingIcon = { Icon(Icons.Default.InsertDriveFile, null, tint = MainText) }, text = { Text(tr("File", "Файл"), color = MainText) }, onClick = { showAttach = false; filePicker.launch("*/*") })
                                         DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Videocam, null, tint = MainText) }, text = { Text(tr("Video", "Видео"), color = MainText) }, onClick = { showAttach = false; filePicker.launch("video/*") })
                                         HorizontalDivider(color = Surface3)
-                                        DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Bolt, null, tint = MainText) }, text = { Text(tr("Fast", "Быстрый"), color = MainText) }, onClick = { mode = "Fast"; prefs.edit().putString("mode", mode).apply(); showAttach = false })
-                                        DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Psychology, null, tint = MainText) }, text = { Text(tr("Thinking", "Рассуждение"), color = MainText) }, onClick = { mode = "Thinking"; prefs.edit().putString("mode", mode).apply(); showAttach = false })
+                                        DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Bolt, null, tint = MainText) }, text = { Text(tr("Fast", "Быстрый"), color = MainText) }, trailingIcon = { if (mode == "Fast") Box(Modifier.size(9.dp).clip(CircleShape).background(MainText)) }, onClick = { mode = "Fast"; prefs.edit().putString("mode", mode).apply(); showAttach = false })
+                                        DropdownMenuItem(leadingIcon = { Icon(Icons.Default.Psychology, null, tint = MainText) }, text = { Text(tr("Thinking", "Рассуждение"), color = MainText) }, trailingIcon = { if (mode == "Thinking") Box(Modifier.size(9.dp).clip(CircleShape).background(MainText)) }, onClick = { mode = "Thinking"; prefs.edit().putString("mode", mode).apply(); showAttach = false })
                                     }
                                 }
                                 BasicTextField(
@@ -337,7 +347,7 @@ private fun OverlayApp(context: Context) {
                                 RoundIconButton(Icons.Default.ArrowUpward, tr("Send", "Отправить"), filled = true) {
                                     if (input.isNotBlank() || attachments.isNotEmpty()) {
                                         val id = currentId ?: UUID.randomUUID().toString()
-                                        val fileText = if (attachments.isEmpty()) "" else "\n\n[Files: ${attachments.size}]"
+                                        val fileText = if (attachments.isEmpty()) "" else "\n\n[Files:" + attachments.joinToString("|") + "]"
                                         val userMessage = "U|" + input.trim() + fileText
                                         val old = chats.firstOrNull { it.id == id }
                                         val updated = ChatItem(id, (old?.messages ?: emptyList()) + userMessage)
@@ -518,7 +528,7 @@ private fun OverlayApp(context: Context) {
 
 @Composable
 private fun RoundIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, filled: Boolean = false, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(42.dp).clip(CircleShape).background(if (filled) SendBlue else Color(0xFF242424))) {
+    IconButton(onClick = onClick, modifier = Modifier.size(42.dp).clip(CircleShape).background(if (filled) SendBlue else Color.Transparent)) {
         Icon(icon, description, tint = MainText, modifier = Modifier.size(21.dp))
     }
 }
@@ -651,6 +661,24 @@ private fun PrimaryButton(label: String, onClick: () -> Unit) {
     }
 }
 
+
+
+@Composable
+private fun AttachmentPreview(uriString: String) {
+    val context = LocalContext.current
+    val bitmap = remember(uriString) {
+        runCatching {
+            context.contentResolver.openInputStream(Uri.parse(uriString))?.use { BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap.asImageBitmap(),
+            contentDescription = "Attached image",
+            modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 220.dp).clip(RoundedCornerShape(18.dp))
+        )
+    }
+}
 
 @Composable
 private fun AvatarView(uri: String?, username: String, size: androidx.compose.ui.unit.Dp) {
