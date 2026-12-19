@@ -316,6 +316,23 @@ private fun OverlayApp(context: Context) {
                                                         }
                                                     )
                                                 }
+                                                if (versions.size > 1) {
+                                                    Row(
+                                                        Modifier.align(Alignment.BottomEnd).padding(top = 5.dp, end = 3.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                    ) {
+                                                        Text("‹", color = if (selectedVersion > 0) MutedText else MutedText.copy(alpha = .28f), fontSize = 14.sp,
+                                                            modifier = Modifier.clickable(enabled = selectedVersion > 0) {
+                                                                selectedVersions = selectedVersions + (versionKey to (selectedVersion - 1))
+                                                            }.padding(horizontal = 3.dp, vertical = 1.dp))
+                                                        Text((selectedVersion + 1).toString() + "/" + versions.size, color = MutedText, fontSize = 10.sp, fontWeight = FontWeight.Normal)
+                                                        Text("›", color = if (selectedVersion < versions.lastIndex) MutedText else MutedText.copy(alpha = .28f), fontSize = 14.sp,
+                                                            modifier = Modifier.clickable(enabled = selectedVersion < versions.lastIndex) {
+                                                                selectedVersions = selectedVersions + (versionKey to (selectedVersion + 1))
+                                                            }.padding(horizontal = 3.dp, vertical = 1.dp))
+                                                    }
+                                                }
                                             }
                                         }
                                     } else {
