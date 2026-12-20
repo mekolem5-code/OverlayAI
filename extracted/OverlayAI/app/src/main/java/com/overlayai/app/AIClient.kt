@@ -60,6 +60,40 @@ object ProviderKeys {
     }.getOrNull()
 
     fun has(context: Context, provider: String): Boolean = !get(context, provider).isNullOrBlank()
+
+    fun exportAll(context: Context): Map<String, String> =
+        listOf("DeepSeek", "Qwen", "OpenRouter").mapNotNull { name ->
+            get(context, name)?.takeIf { it.isNotBlank() }?.let { name to it }
+        }.toMap()
+
+    fun replaceAll(context: Context, values: Map<String, String>) {
+        listOf("DeepSeek", "Qwen", "OpenRouter").forEach { name ->
+            remove(context, name)
+            values[name]?.takeIf { it.isNotBlank() }?.let { save(context, name, it) }
+        }
+    }
+
+    fun saveRecoveryCode(context: Context, code: String) {
+        if (code.isBlank()) return
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val encrypted = cipher.doFinal(code.toByteArray(Charsets.UTF_8))
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("vault_recovery_code", Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)).apply()
+    }
+
+    fun getRecoveryCode(context: Context): String? = runCatching {
+        val packed = Base64.decode(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("vault_recovery_code", null)
+                ?: return null,
+            Base64.NO_WRAP
+        )
+        require(packed.size > 12)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
+        String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
+    }.getOrNull()
+
     fun remove(context: Context, provider: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(provider).apply()
     }
