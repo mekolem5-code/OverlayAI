@@ -62,12 +62,12 @@ object ProviderKeys {
     fun has(context: Context, provider: String): Boolean = !get(context, provider).isNullOrBlank()
 
     fun exportAll(context: Context): Map<String, String> =
-        listOf("DeepSeek", "Qwen", "OpenRouter").mapNotNull { name ->
+        listOf("DeepSeek", "Qwen", "OpenRouter", "ChatGPT", "Claude", "Gemini").mapNotNull { name ->
             get(context, name)?.takeIf { it.isNotBlank() }?.let { name to it }
         }.toMap()
 
     fun replaceAll(context: Context, values: Map<String, String>) {
-        listOf("DeepSeek", "Qwen", "OpenRouter").forEach { name ->
+        listOf("DeepSeek", "Qwen", "OpenRouter", "ChatGPT", "Claude", "Gemini").forEach { name ->
             remove(context, name)
             values[name]?.takeIf { it.isNotBlank() }?.let { save(context, name, it) }
         }
@@ -106,24 +106,38 @@ object AIClient {
         mode: String,
         conversation: List<Pair<String, String>>
     ): String {
-        val directKey = when (provider) {
-            "DeepSeek" -> ProviderKeys.get(context, "DeepSeek")
-            "Qwen" -> ProviderKeys.get(context, "Qwen")
+        val directProvider = when (provider) {
+            "DeepSeek", "Qwen", "ChatGPT", "Claude", "Gemini" -> provider
             else -> null
+        }
+        val directKey = directProvider?.let { ProviderKeys.get(context, it) }
+
+        if (directProvider != null && directKey == null) {
+            throw IllegalStateException("Сначала добавь API-ключ $directProvider в настройках провайдеров.")
+        }
+
+        if (directProvider == "Claude") {
+            return claudeReply(directKey!!, mode, conversation)
+        }
+        if (directProvider == "Gemini") {
+            return geminiReply(directKey!!, mode, conversation)
         }
 
         val endpoint: String
         val model: String
         val key: String
-
-        if (provider == "DeepSeek" && directKey != null) {
-            key = directKey
+        if (directProvider == "DeepSeek") {
+            key = directKey!!
             endpoint = "https://api.deepseek.com/chat/completions"
             model = if (mode == "Thinking") "deepseek-reasoner" else "deepseek-chat"
-        } else if (provider == "Qwen" && directKey != null) {
-            key = directKey
+        } else if (directProvider == "Qwen") {
+            key = directKey!!
             endpoint = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
             model = if (mode == "Thinking") "qwen-max" else "qwen-plus"
+        } else if (directProvider == "ChatGPT") {
+            key = directKey!!
+            endpoint = "https://api.openai.com/v1/chat/completions"
+            model = if (mode == "Thinking") "gpt-6.2-sol" else "gpt-6.2-sol"
         } else {
             key = ProviderKeys.get(context, "OpenRouter")
                 ?: throw IllegalStateException("Сначала добавь API-ключ OpenRouter в настройках провайдеров.")
@@ -150,6 +164,10 @@ object AIClient {
             .put("messages", messages)
             .put("stream", false)
 
+        return postChatCompletion(endpoint, key, payload)
+    }
+
+    private fun postChatCompletion(endpoint: String, key: String, payload: JSONObject): String {
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20000
@@ -158,9 +176,7 @@ object AIClient {
             setRequestProperty("Authorization", "Bearer $key")
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
-            if (endpoint.contains("openrouter.ai")) {
-                setRequestProperty("X-OpenRouter-Title", "OverlayAI")
-            }
+            if (endpoint.contains("openrouter.ai")) setRequestProperty("X-OpenRouter-Title", "OverlayAI")
         }
         try {
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
@@ -169,14 +185,92 @@ object AIClient {
             val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             val response = runCatching { JSONObject(responseText) }.getOrNull()
             if (status !in 200..299) {
-                val detail = response?.optJSONObject("error")?.optString("message")
-                    ?.takeIf { it.isNotBlank() }
+                val detail = response?.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
                 throw IllegalStateException(detail ?: "Ошибка API ($status). Проверь ключ и настройки провайдера.")
             }
             val answer = response?.optJSONArray("choices")?.optJSONObject(0)
                 ?.optJSONObject("message")?.optString("content").orEmpty()
             if (answer.isBlank()) throw IllegalStateException("Провайдер вернул пустой ответ.")
             return answer
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun claudeReply(key: String, mode: String, conversation: List<Pair<String, String>>): String {
+        val messages = JSONArray()
+        conversation.forEach { (role, content) ->
+            if (content.isNotBlank() && (role == "user" || role == "assistant")) {
+                messages.put(JSONObject().put("role", role).put("content", content))
+            }
+        }
+        val payload = JSONObject()
+            .put("model", if (mode == "Thinking") "claude-opus-5-5" else "claude-sonnet-5")
+            .put("max_tokens", 4096)
+            .put("messages", messages)
+        return postProviderRequest(
+            "https://api.anthropic.com/v1/messages",
+            payload,
+            mapOf("x-api-key" to key, "anthropic-version" to "2026-10-21")
+        ) { response ->
+            val blocks = response.optJSONArray("content") ?: JSONArray()
+            (0 until blocks.length()).mapNotNull { i ->
+                blocks.optJSONObject(i)?.takeIf { it.optString("type") == "text" }?.optString("text")
+            }.joinToString("\n")
+        }
+    }
+
+    private fun geminiReply(key: String, mode: String, conversation: List<Pair<String, String>>): String {
+        val contents = JSONArray()
+        conversation.forEach { (role, content) ->
+            if (content.isNotBlank() && (role == "user" || role == "assistant")) {
+                val parts = JSONArray().put(JSONObject().put("text", content))
+                contents.put(JSONObject().put("role", if (role == "assistant") "model" else "user").put("parts", parts))
+            }
+        }
+        val payload = JSONObject()
+            .put("contents", contents)
+            .put("generationConfig", JSONObject().put("maxOutputTokens", if (mode == "Thinking") 8192 else 4096))
+        return postProviderRequest(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+            payload,
+            mapOf("x-goog-api-key" to key)
+        ) { response ->
+            val parts = response.optJSONArray("candidates")?.optJSONObject(0)
+                ?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+            (0 until parts.length()).mapNotNull { i -> parts.optJSONObject(i)?.optString("text") }
+                .filter { it.isNotBlank() }.joinToString("\n")
+        }
+    }
+
+    private fun postProviderRequest(
+        endpoint: String,
+        payload: JSONObject,
+        headers: Map<String, String>,
+        extract: (JSONObject) -> String
+    ): String {
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20000
+            readTimeout = 90000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
+            headers.forEach { (name, value) -> setRequestProperty(name, value) }
+        }
+        try {
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val response = runCatching { JSONObject(responseText) }.getOrNull()
+            if (status !in 200..299) {
+                val detail = response?.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+                    ?: response?.optString("message")?.takeIf { it.isNotBlank() }
+                throw IllegalStateException(detail ?: "Ошибка API ($status). Проверь ключ и настройки провайдера.")
+            }
+            return extract(response ?: JSONObject()).takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("Провайдер вернул пустой ответ.")
         } finally {
             connection.disconnect()
         }
