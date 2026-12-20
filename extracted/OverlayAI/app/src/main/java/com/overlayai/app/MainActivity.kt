@@ -1092,41 +1092,169 @@ private fun ProviderSettingsPage(context: Context, tr: (String, String) -> Strin
     var deepSeekSaved by remember { mutableStateOf(ProviderKeys.has(context, "DeepSeek")) }
     var qwenSaved by remember { mutableStateOf(ProviderKeys.has(context, "Qwen")) }
     var openRouterSaved by remember { mutableStateOf(ProviderKeys.has(context, "OpenRouter")) }
+    var restoreCode by remember { mutableStateOf("") }
+    var recoveryCode by remember { mutableStateOf<String?>(null) }
+    var vaultStatus by remember { mutableStateOf("") }
+    var vaultBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun syncBackup() {
+        if (ProviderKeys.getRecoveryCode(context).isNullOrBlank()) return
+        scope.launch {
+            try {
+                val synced = withContext(Dispatchers.IO) { SupabaseKeyVault.syncExisting(context) }
+                if (synced) vaultStatus = tr("Encrypted cloud backup updated.", "Зашифрованная облачная копия обновлена.")
+            } catch (e: Exception) {
+                vaultStatus = e.message ?: tr("Cloud backup update failed.", "Не удалось обновить облачную копию.")
+            }
+        }
+    }
+
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(17.dp)
     ) {
         PageHeader(tr("Providers", "Провайдеры"), onBack)
         Text(tr("Add API keys to let OverlayAI send messages to an AI model. Keys are encrypted on this device.", "Добавь API-ключи, чтобы OverlayAI мог отправлять сообщения ИИ. Ключи шифруются на этом устройстве."), color = MutedText, fontSize = 13.sp)
+
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Text(tr("Cloud backup", "Облачная копия"), color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                tr("Create a recovery code to restore your provider keys after reinstalling OverlayAI. The keys are encrypted on your device before upload. Supabase stores only encrypted data.",
+                    "Создай код восстановления, чтобы вернуть API-ключи после переустановки OverlayAI. Ключи шифруются на устройстве до отправки. В Supabase хранится только зашифрованная копия."),
+                color = MutedText, fontSize = 12.sp
+            )
+            Button(
+                onClick = {
+                    if (!vaultBusy) scope.launch {
+                        vaultBusy = true
+                        vaultStatus = tr("Creating encrypted backup…", "Создаю зашифрованную копию…")
+                        try {
+                            val code = withContext(Dispatchers.IO) { SupabaseKeyVault.createBackup(context) }
+                            recoveryCode = code
+                            vaultStatus = tr("Backup created. Save the recovery code somewhere safe.", "Копия создана. Сохрани код восстановления в надёжном месте.")
+                        } catch (e: Exception) {
+                            vaultStatus = e.message ?: tr("Could not create backup.", "Не удалось создать копию.")
+                        } finally {
+                            vaultBusy = false
+                        }
+                    }
+                },
+                enabled = !vaultBusy,
+                shape = RoundedCornerShape(22.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE7E7E8), contentColor = AppBg)
+            ) {
+                Text(if (vaultBusy) tr("Please wait…", "Подожди…") else tr("Create recovery code", "Создать код восстановления"))
+            }
+            Text(tr("After reinstalling, sign in to the same OverlayAI account and enter your code below. If you lose the code, the encrypted backup cannot be opened. Creating a new code replaces the previous cloud backup.",
+                "После переустановки войди в тот же аккаунт OverlayAI и введи код ниже. Если потеряешь код, открыть зашифрованную копию не получится. Создание нового кода заменяет предыдущую облачную копию."),
+                color = MutedText, fontSize = 11.sp
+            )
+            OutlinedTextField(
+                value = restoreCode,
+                onValueChange = { restoreCode = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(tr("Recovery code", "Код восстановления")) },
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = MainText, unfocusedTextColor = MainText,
+                    focusedBorderColor = Surface3, unfocusedBorderColor = Surface3,
+                    focusedContainerColor = Surface2, unfocusedContainerColor = Surface2,
+                    focusedLabelColor = MutedText, unfocusedLabelColor = MutedText, cursorColor = MainText
+                )
+            )
+            Button(
+                onClick = {
+                    if (!vaultBusy) scope.launch {
+                        vaultBusy = true
+                        vaultStatus = tr("Restoring keys…", "Восстанавливаю ключи…")
+                        try {
+                            val count = withContext(Dispatchers.IO) { SupabaseKeyVault.restore(context, restoreCode.trim()) }
+                            deepSeekSaved = ProviderKeys.has(context, "DeepSeek")
+                            qwenSaved = ProviderKeys.has(context, "Qwen")
+                            openRouterSaved = ProviderKeys.has(context, "OpenRouter")
+                            restoreCode = ""
+                            vaultStatus = tr("$count provider key(s) restored.", "Восстановлено ключей: $count.")
+                        } catch (e: Exception) {
+                            vaultStatus = e.message ?: tr("Could not restore keys.", "Не удалось восстановить ключи.")
+                        } finally {
+                            vaultBusy = false
+                        }
+                    }
+                },
+                enabled = !vaultBusy && restoreCode.isNotBlank(),
+                shape = RoundedCornerShape(22.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Surface3, contentColor = MainText)
+            ) {
+                Text(tr("Restore keys", "Восстановить ключи"))
+            }
+            if (vaultStatus.isNotBlank()) Text(vaultStatus, color = MutedText, fontSize = 12.sp)
+        }
+
         ProviderKeyCard("DeepSeek", deepSeekKey, { deepSeekKey = it }, deepSeekSaved, {
             ProviderKeys.save(context, "DeepSeek", deepSeekKey)
             deepSeekKey = ""
             deepSeekSaved = ProviderKeys.has(context, "DeepSeek")
+            syncBackup()
         }, {
             ProviderKeys.remove(context, "DeepSeek")
             deepSeekSaved = false
             deepSeekKey = ""
+            syncBackup()
         }, tr)
         ProviderKeyCard("Qwen", qwenKey, { qwenKey = it }, qwenSaved, {
             ProviderKeys.save(context, "Qwen", qwenKey)
             qwenKey = ""
             qwenSaved = ProviderKeys.has(context, "Qwen")
+            syncBackup()
         }, {
             ProviderKeys.remove(context, "Qwen")
             qwenSaved = false
             qwenKey = ""
+            syncBackup()
         }, tr)
         ProviderKeyCard("OpenRouter", openRouterKey, { openRouterKey = it }, openRouterSaved, {
             ProviderKeys.save(context, "OpenRouter", openRouterKey)
             openRouterKey = ""
             openRouterSaved = ProviderKeys.has(context, "OpenRouter")
+            syncBackup()
         }, {
             ProviderKeys.remove(context, "OpenRouter")
             openRouterSaved = false
             openRouterKey = ""
+            syncBackup()
         }, tr)
         Text(tr("OpenRouter gives access to models from several AI companies through one key. Model prices and availability differ; check them before use.", "OpenRouter даёт доступ к моделям разных компаний через один ключ. Цены и доступность моделей различаются — проверь их перед использованием."), color = MutedText, fontSize = 12.sp)
-        Text(tr("API usage may cost money depending on your provider account and plan. Never share your keys.", "Использование API может быть платным — это зависит от аккаунта и тарифа провайдера. Никому не отправляй свои ключи."), color = MutedText, fontSize = 12.sp)
+        Text(tr("API usage may cost money depending on your provider account and plan. Never share your keys or recovery code.", "Использование API может быть платным — это зависит от аккаунта и тарифа провайдера. Никому не отправляй API-ключи или код восстановления."), color = MutedText, fontSize = 12.sp)
+    }
+
+    if (recoveryCode != null) {
+        Dialog(onDismissRequest = { recoveryCode = null }) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xFF202020)).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(13.dp)
+            ) {
+                Text(tr("Your recovery code", "Твой код восстановления"), color = MainText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("Copy it and keep it somewhere private. It will not be shown again in this window.", "Скопируй его и сохрани в личном месте. В этом окне он больше не появится."), color = MutedText, fontSize = 13.sp)
+                SelectionContainer {
+                    Text(recoveryCode.orEmpty(), color = MainText, fontSize = 14.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("OverlayAI recovery code", recoveryCode.orEmpty()))
+                        vaultStatus = tr("Recovery code copied.", "Код восстановления скопирован.")
+                    }) {
+                        Text(tr("Copy code", "Скопировать код"), color = MainText)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { recoveryCode = null }) {
+                        Text(tr("Saved", "Сохранил"), color = MainText)
+                    }
+                }
+            }
+        }
     }
 }
 
