@@ -961,7 +961,7 @@ private fun OverlayApp(context: Context) {
 
             if (notice.isNotEmpty()) {
                 LaunchedEffect(notice) {
-                    kotlinx.coroutines.delay(1300)
+                    kotlinx.coroutines.delay(10000)
                     notice = ""
                 }
                 Text(notice, color = MainText, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 90.dp).clip(RoundedCornerShape(24.dp)).background(Surface3).padding(horizontal = 16.dp, vertical = 9.dp), fontSize = 12.sp)
