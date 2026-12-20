@@ -221,25 +221,56 @@ object AIClient {
     }
 
     private fun geminiReply(key: String, mode: String, conversation: List<Pair<String, String>>): String {
+        // Keep the request focused: very long chat histories can make Gemini wait
+        // a long time before returning the first token.
+        val recentConversation = conversation
+            .filter { (role, content) -> content.isNotBlank() && (role == "user" || role == "assistant") }
+            .takeLast(24)
+
         val contents = JSONArray()
-        conversation.forEach { (role, content) ->
-            if (content.isNotBlank() && (role == "user" || role == "assistant")) {
-                val parts = JSONArray().put(JSONObject().put("text", content))
-                contents.put(JSONObject().put("role", if (role == "assistant") "model" else "user").put("parts", parts))
-            }
+        recentConversation.forEach { (role, content) ->
+            val parts = JSONArray().put(JSONObject().put("text", content))
+            contents.put(
+                JSONObject()
+                    .put("role", if (role == "assistant") "model" else "user")
+                    .put("parts", parts)
+            )
         }
+
+        val thinkingLevel = if (mode == "Thinking") "MEDIUM" else "LOW"
+        val maxOutputTokens = if (mode == "Thinking") 2048 else 1024
+        val generationConfig = JSONObject()
+            .put("candidateCount", 1)
+            .put("maxOutputTokens", maxOutputTokens)
+            .put("thinkingConfig", JSONObject().put("thinkingLevel", thinkingLevel))
+
         val payload = JSONObject()
             .put("contents", contents)
-            .put("generationConfig", JSONObject().put("maxOutputTokens", if (mode == "Thinking") 8192 else 4096))
+            .put("generationConfig", generationConfig)
+
         return postProviderRequest(
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
             payload,
             mapOf("x-goog-api-key" to key)
         ) { response ->
-            val parts = response.optJSONArray("candidates")?.optJSONObject(0)
-                ?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
-            (0 until parts.length()).mapNotNull { i -> parts.optJSONObject(i)?.optString("text") }
-                .filter { it.isNotBlank() }.joinToString("\n")
+            val candidate = response.optJSONArray("candidates")?.optJSONObject(0)
+            val parts = candidate?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+            val answer = (0 until parts.length())
+                .mapNotNull { i -> parts.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() } }
+                .joinToString("\n")
+
+            if (answer.isBlank()) {
+                val blockReason = response.optJSONObject("promptFeedback")?.optString("blockReason")
+                val finishReason = candidate?.optString("finishReason")
+                when {
+                    !blockReason.isNullOrBlank() && blockReason != "null" ->
+                        throw IllegalStateException("Gemini заблокировал запрос: $blockReason")
+                    !finishReason.isNullOrBlank() && finishReason != "null" ->
+                        throw IllegalStateException("Gemini завершил запрос без текста: $finishReason")
+                    else -> throw IllegalStateException("Gemini вернул пустой ответ. Попробуй отправить сообщение ещё раз.")
+                }
+            }
+            answer
         }
     }
 
