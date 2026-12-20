@@ -166,7 +166,7 @@ private fun OverlayApp(context: Context) {
             (0 until a.length()).map { i ->
                 val o = a.getJSONObject(i)
                 val m = o.getJSONArray("messages")
-                ChatItem(o.getString("id"), (0 until m.length()).map { m.getString(it) }.filter { it.startsWith("U|") }, o.optString("title", ""), o.optBoolean("pinned", false), o.optLong("createdAt", System.currentTimeMillis()), o.optLong("updatedAt", o.optLong("createdAt", System.currentTimeMillis())))
+                ChatItem(o.getString("id"), (0 until m.length()).map { m.getString(it) }.filter { it.startsWith("U|") || it.startsWith("A|") }, o.optString("title", ""), o.optBoolean("pinned", false), o.optLong("createdAt", System.currentTimeMillis()), o.optLong("updatedAt", o.optLong("createdAt", System.currentTimeMillis())))
             }
         }.getOrDefault(emptyList()))
     }
