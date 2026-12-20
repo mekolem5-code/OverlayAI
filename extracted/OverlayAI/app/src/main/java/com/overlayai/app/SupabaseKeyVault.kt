@@ -18,7 +18,7 @@ import javax.crypto.spec.SecretKeySpec
  * The recovery code is never uploaded.
  */
 object SupabaseKeyVault {
-    private val providers = listOf("DeepSeek", "Qwen", "OpenRouter")
+    private val providers = listOf("DeepSeek", "Qwen", "OpenRouter", "ChatGPT", "Claude", "Gemini")
 
     private fun encode(bytes: ByteArray): String =
         Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
