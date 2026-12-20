@@ -960,11 +960,19 @@ private fun OverlayApp(context: Context) {
             }
 
             if (notice.isNotEmpty()) {
-                LaunchedEffect(notice) {
-                    kotlinx.coroutines.delay(10000)
-                    notice = ""
+                Row(
+                    Modifier.align(Alignment.BottomCenter)
+                        .padding(horizontal = 16.dp, vertical = 90.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Surface3)
+                        .clickable { notice = "" }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(notice, color = MainText, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Icon(Icons.Default.Close, "Закрыть", tint = MutedText, modifier = Modifier.size(16.dp))
                 }
-                Text(notice, color = MainText, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 90.dp).clip(RoundedCornerShape(24.dp)).background(Surface3).padding(horizontal = 16.dp, vertical = 9.dp), fontSize = 12.sp)
             }
         }
     }
