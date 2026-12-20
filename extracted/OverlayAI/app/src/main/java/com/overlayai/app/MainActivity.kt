@@ -169,6 +169,7 @@ private fun OverlayApp(context: Context) {
     var authIsLogin by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf("") }
     var authLoading by remember { mutableStateOf(false) }
+    var isSending by remember { mutableStateOf(false) }
     var authUserEmail by remember { mutableStateOf(prefs.getString("auth_email", "") ?: "") }
     var drawer by remember { mutableStateOf(false) }
     var currentId by remember { mutableStateOf<String?>(null) }
@@ -264,7 +265,7 @@ private fun OverlayApp(context: Context) {
         if (drawer) drawer = false else page = when (page) {
             "authEmail" -> "authWelcome"
             "authWelcome" -> "authWelcome"
-            "rename", "language", "theme", "modelSettings", "customization" -> "settings"
+            "rename", "language", "theme", "modelSettings", "providers", "customization" -> "settings"
             "account" -> "settings"
             else -> "chat"
         }
@@ -371,7 +372,7 @@ private fun OverlayApp(context: Context) {
                                     Icon(if (showModel) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null, tint = MutedText, modifier = Modifier.size(18.dp))
                                 }
                                 DropdownMenu(expanded = showModel, onDismissRequest = { showModel = false }, offset = DpOffset(0.dp, 8.dp), modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Surface2)) {
-                                    listOf("Default", "ChatGPT", "Claude", "Gemini").forEach { option ->
+                                    listOf("Default", "DeepSeek", "Qwen", "ChatGPT", "Claude", "Gemini").forEach { option ->
                                         DropdownMenuItem(leadingIcon = { Box(Modifier.size(8.dp).clip(CircleShape).background(if (model == option) MainText else MutedText.copy(alpha = .35f))) }, text = { Text(option, color = MainText) }, onClick = { model = option; prefs.edit().putString("model", option).apply(); showModel = false })
                                     }
                                 }
@@ -575,7 +576,7 @@ private fun OverlayApp(context: Context) {
                                     }
                                 )
                                 RoundIconButton(Icons.Default.ArrowUpward, tr("Send", "Отправить"), filled = true) {
-                                    if (input.isNotBlank() || attachments.isNotEmpty()) {
+                                    if (!isSending && (input.isNotBlank() || attachments.isNotEmpty())) {
                                         val id = currentId ?: UUID.randomUUID().toString()
                                         val fileText = if (attachments.isEmpty()) "" else "\n\n[Files:" + attachments.joinToString("|") + "]"
                                         val userMessage = "U|" + input.trim() + fileText
@@ -585,6 +586,29 @@ private fun OverlayApp(context: Context) {
                                         currentId = id
                                         input = ""
                                         attachments = emptyList()
+                                        isSending = true
+                                        val provider = if (model == "Default") "DeepSeek" else model
+                                        val conversation = updated.messages.mapNotNull { raw ->
+                                            when {
+                                                raw.startsWith("U|") -> "user" to messageVersions(raw).lastOrNull().orEmpty()
+                                                raw.startsWith("A|") -> "assistant" to raw.removePrefix("A|")
+                                                else -> null
+                                            }
+                                        }
+                                        authScope.launch {
+                                            try {
+                                                val answer = withContext(Dispatchers.IO) {
+                                                    AIClient.reply(context, provider, mode, conversation)
+                                                }
+                                                val latest = chats.firstOrNull { it.id == id } ?: updated
+                                                val withAnswer = latest.copy(messages = latest.messages + "A|" + answer)
+                                                saveChats(listOf(withAnswer) + chats.filterNot { it.id == id })
+                                            } catch (error: Exception) {
+                                                notice = error.message ?: tr("AI request failed.", "Не удалось получить ответ от ИИ.")
+                                            } finally {
+                                                isSending = false
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -601,6 +625,7 @@ private fun OverlayApp(context: Context) {
                     onLanguage = { page = "language" },
                     onTheme = { page = "theme" },
                     onModel = { page = "modelSettings" },
+                    onProviders = { page = "providers" },
                     onCustomization = { page = "customization" },
                     onLogout = { showLogout = true },
                     onDeleteAll = { confirmDeleteAll = true },
@@ -636,8 +661,15 @@ private fun OverlayApp(context: Context) {
                     SelectRow("Dark", "✓") {}
                 }
                 "modelSettings" -> SimplePage(tr("Model", "Модель"), { page = "settings" }) {
-                    Text(tr("Model providers and API keys will be available here later.", "Поставщики моделей и API-ключи появятся здесь позже."), color = MutedText, fontSize = 14.sp)
+                    Text(tr("Choose the model used in the chat.", "Выбери модель, которая будет использоваться в чате."), color = MutedText, fontSize = 13.sp)
+                    listOf("Default", "DeepSeek", "Qwen", "ChatGPT", "Claude", "Gemini").forEach { option ->
+                        SelectRow(option, if (model == option) "●" else "") {
+                            model = option
+                            prefs.edit().putString("model", option).apply()
+                        }
+                    }
                 }
+                "providers" -> ProviderSettingsPage(context = context, tr = ::tr, onBack = { page = "settings" })
                 "customization" -> CustomizationPage(
                     tr = ::tr,
                     nickname = nickname,
@@ -936,6 +968,7 @@ private fun SettingsPage(
     onLanguage: () -> Unit,
     onTheme: () -> Unit,
     onModel: () -> Unit,
+    onProviders: () -> Unit,
     onCustomization: () -> Unit,
     onLogout: () -> Unit,
     onDeleteAll: () -> Unit,
@@ -962,6 +995,8 @@ private fun SettingsPage(
             HorizontalDivider(color = Surface3.copy(alpha = .5f))
             SettingsRow(Icons.Default.Menu, tr("Model", "Модель"), "›", onModel)
             HorizontalDivider(color = Surface3.copy(alpha = .5f))
+            SettingsRow(Icons.Default.Key, tr("Providers", "Провайдеры"), "›", onProviders)
+            HorizontalDivider(color = Surface3.copy(alpha = .5f))
             SettingsRow(Icons.Default.Palette, tr("Customization", "Кастомизация"), "›", onCustomization)
         }
         Spacer(Modifier.height(18.dp))
@@ -975,6 +1010,76 @@ private fun SettingsPage(
     }
 }
 
+
+@Composable
+private fun ProviderSettingsPage(context: Context, tr: (String, String) -> String, onBack: () -> Unit) {
+    var deepSeekKey by remember { mutableStateOf("") }
+    var qwenKey by remember { mutableStateOf("") }
+    var deepSeekSaved by remember { mutableStateOf(ProviderKeys.has(context, "DeepSeek")) }
+    var qwenSaved by remember { mutableStateOf(ProviderKeys.has(context, "Qwen")) }
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(17.dp)
+    ) {
+        PageHeader(tr("Providers", "Провайдеры"), onBack)
+        Text(tr("Add API keys to let OverlayAI send messages to an AI model. Keys are encrypted on this device.", "Добавь API-ключи, чтобы OverlayAI мог отправлять сообщения ИИ. Ключи шифруются на этом устройстве."), color = MutedText, fontSize = 13.sp)
+        ProviderKeyCard("DeepSeek", deepSeekKey, { deepSeekKey = it }, deepSeekSaved, {
+            ProviderKeys.save(context, "DeepSeek", deepSeekKey)
+            deepSeekKey = ""
+            deepSeekSaved = ProviderKeys.has(context, "DeepSeek")
+        }, {
+            ProviderKeys.remove(context, "DeepSeek")
+            deepSeekSaved = false
+            deepSeekKey = ""
+        }, tr)
+        ProviderKeyCard("Qwen", qwenKey, { qwenKey = it }, qwenSaved, {
+            ProviderKeys.save(context, "Qwen", qwenKey)
+            qwenKey = ""
+            qwenSaved = ProviderKeys.has(context, "Qwen")
+        }, {
+            ProviderKeys.remove(context, "Qwen")
+            qwenSaved = false
+            qwenKey = ""
+        }, tr)
+        Text(tr("API usage may cost money depending on your provider account and plan. Never share your keys.", "Использование API может быть платным — это зависит от аккаунта и тарифа провайдера. Никому не отправляй свои ключи."), color = MutedText, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun ProviderKeyCard(
+    title: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    saved: Boolean,
+    onSave: () -> Unit,
+    onDelete: () -> Unit,
+    tr: (String, String) -> String
+) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Surface1).padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(if (saved) tr("Key saved", "Ключ сохранён") else tr("Not connected", "Не подключён"), color = if (saved) Color(0xFF91C99A) else MutedText, fontSize = 12.sp)
+        }
+        OutlinedTextField(
+            value = value, onValueChange = onValueChange, modifier = Modifier.fillMaxWidth(),
+            singleLine = true, label = { Text(tr("API key", "API-ключ")) },
+            visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(18.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = MainText, unfocusedTextColor = MainText,
+                focusedBorderColor = Surface3, unfocusedBorderColor = Surface3,
+                focusedContainerColor = Surface2, unfocusedContainerColor = Surface2,
+                focusedLabelColor = MutedText, unfocusedLabelColor = MutedText, cursorColor = MainText
+            )
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = onSave, enabled = value.isNotBlank(), shape = RoundedCornerShape(22.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE7E7E8), contentColor = AppBg)) {
+                Text(tr("Save key", "Сохранить ключ"))
+            }
+            if (saved) TextButton(onClick = onDelete) { Text(tr("Remove", "Удалить"), color = Danger) }
+        }
+    }
+}
 
 @Composable
 private fun CustomizationPage(
