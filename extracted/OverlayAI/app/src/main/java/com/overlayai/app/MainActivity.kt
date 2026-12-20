@@ -536,6 +536,7 @@ private fun OverlayApp(context: Context) {
                                                 }
                                             }
                                         }
+                                        }
                                     } else if (body.isNotBlank()) {
                                         Column(Modifier.fillMaxWidth()) {
                                             Text("OverlayAI", color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
