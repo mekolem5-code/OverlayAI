@@ -110,7 +110,7 @@ object SupabaseChats {
                 val row = remote.getJSONObject(i)
                 val messagesJson = row.optJSONArray("messages") ?: JSONArray()
                 val messages = (0 until messagesJson.length()).map { messagesJson.optString(it) }
-                    .filter { it.startsWith("U|") }
+                    .filter { it.startsWith("U|") || it.startsWith("A|") }
                 val created = row.optLong("created_at", System.currentTimeMillis())
                 val updated = runCatching { Instant.parse(row.optString("updated_at")).toEpochMilli() }
                     .getOrDefault(created)
