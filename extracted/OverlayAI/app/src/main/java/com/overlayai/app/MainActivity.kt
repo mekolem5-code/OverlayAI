@@ -598,6 +598,7 @@ private fun OverlayApp(context: Context) {
                                                 }
                                             }
                                         }
+                                    }
                                 }
                                 if (isSending) item { TypingIndicator() }
                             }
