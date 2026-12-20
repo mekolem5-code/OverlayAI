@@ -170,8 +170,8 @@ object AIClient {
     private fun postChatCompletion(endpoint: String, key: String, payload: JSONObject): String {
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 20000
-            readTimeout = 90000
+            connectTimeout = 15000
+            readTimeout = 45000
             doOutput = true
             setRequestProperty("Authorization", "Bearer $key")
             setRequestProperty("Content-Type", "application/json")
@@ -251,8 +251,8 @@ object AIClient {
     ): String {
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 20000
-            readTimeout = 90000
+            connectTimeout = 15000
+            readTimeout = 45000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
@@ -271,6 +271,8 @@ object AIClient {
             }
             return extract(response ?: JSONObject()).takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("Провайдер вернул пустой ответ.")
+        } catch (e: java.net.SocketTimeoutException) {
+            throw IllegalStateException("Провайдер не ответил за 45 секунд. Проверь интернет и попробуй ещё раз.")
         } finally {
             connection.disconnect()
         }
