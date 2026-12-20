@@ -89,6 +89,43 @@ private fun messageFiles(raw: String): String {
 private fun encodeMessageVersions(versions: List<String>, files: String): String =
     "U|" + VERSION_MARKER + JSONArray(versions).toString() + files
 
+private const val AI_VERSION_MARKER = "[[OVERLAYAI_AI_VERSIONS]]"
+private fun assistantMessageVersions(raw: String): List<String> {
+    if (!raw.startsWith("A|" + AI_VERSION_MARKER)) return listOf(raw.removePrefix("A|"))
+    return runCatching {
+        val array = JSONArray(raw.removePrefix("A|" + AI_VERSION_MARKER))
+        (0 until array.length()).map { array.getString(it) }.ifEmpty { listOf("") }
+    }.getOrDefault(listOf(""))
+}
+private fun encodeAssistantVersions(versions: List<String>): String =
+    "A|" + AI_VERSION_MARKER + JSONArray(versions).toString()
+
+@Composable
+private fun TypingIndicator() {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "typing")
+    val a by transition.animateFloat(0.25f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(420), repeatMode = androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
+    val b by transition.animateFloat(0.25f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(420, delayMillis = 140), repeatMode = androidx.compose.animation.core.RepeatMode.Reverse), label = "b")
+    val d by transition.animateFloat(0.25f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(420, delayMillis = 280), repeatMode = androidx.compose.animation.core.RepeatMode.Reverse), label = "c")
+    Row(Modifier.padding(start = 2.dp).clip(RoundedCornerShape(18.dp)).background(Surface1).padding(horizontal = 15.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf(a, b, d).forEach { alpha -> Box(Modifier.size(7.dp).clip(CircleShape).background(MainText.copy(alpha = alpha))) }
+    }
+}
+
+@Composable
+private fun AnimatedAnswerText(text: String) {
+    var visible by remember(text) { mutableIntStateOf(0) }
+    val lines = remember(text) { text.split("\\n") }
+    LaunchedEffect(text) {
+        visible = 0
+        for (i in lines.indices) {
+            visible = i + 1
+            kotlinx.coroutines.delay(65)
+        }
+    }
+    Text(lines.take(visible).joinToString("\\n"), color = MainText, fontSize = 15.sp, lineHeight = 23.sp)
+}
+
+
 class MainActivity : ComponentActivity() {
     private fun processAuthCallback(uri: Uri?) {
         SupabaseAuth.handleAuthCallback(this, uri) { success ->
@@ -170,6 +207,7 @@ private fun OverlayApp(context: Context) {
     var authError by remember { mutableStateOf("") }
     var authLoading by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
+    var feedbackByMessage by remember { mutableStateOf(mapOf<String, Int>()) }
     var authUserEmail by remember { mutableStateOf(prefs.getString("auth_email", "") ?: "") }
     var drawer by remember { mutableStateOf(false) }
     var currentId by remember { mutableStateOf<String?>(null) }
@@ -403,10 +441,10 @@ private fun OverlayApp(context: Context) {
                                 items(messages.size) { index ->
                                     val raw = messages[index]
                                     val isUser = raw.startsWith("U|")
-                                    val versions = if (isUser) messageVersions(raw) else listOf(raw.removePrefix("U|").removePrefix("A|"))
+                                    val versions = if (isUser) messageVersions(raw) else assistantMessageVersions(raw)
                                     val versionKey = (currentId ?: "new") + ":" + index
                                     val selectedVersion = (selectedVersions[versionKey] ?: (versions.size - 1)).coerceIn(0, versions.lastIndex)
-                                    val body = if (isUser) versions[selectedVersion] + messageFiles(raw) else raw.removePrefix("U|").removePrefix("A|")
+                                    val body = if (isUser) versions[selectedVersion] + messageFiles(raw) else versions[selectedVersion]
                                     if (isUser) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                             Column(horizontalAlignment = Alignment.End) {
@@ -498,36 +536,69 @@ private fun OverlayApp(context: Context) {
                                                 }
                                             }
                                         }
-                                    } else {
+                                    } else if (body.isNotBlank()) {
                                         Column(Modifier.fillMaxWidth()) {
                                             Text("OverlayAI", color = MainText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                             Spacer(Modifier.height(7.dp))
-                                            Text(body, color = MainText, fontSize = 15.sp, lineHeight = 23.sp)
-                                            Row(
-                                                Modifier.padding(top = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(Icons.Default.ContentCopy, null, tint = MutedText, modifier = Modifier.size(16.dp).clickable { notice = tr("Copied (preview)", "Скопировано (предпросмотр)") })
+                                            AnimatedAnswerText(body)
+                                            val feedbackKey = (currentId ?: "new") + ":" + index
+                                            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.ContentCopy, "Copy", tint = MutedText, modifier = Modifier.size(17.dp).clickable {
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("message", body))
+                                                    notice = tr("Copied", "Скопировано")
+                                                })
                                                 Spacer(Modifier.width(18.dp))
-                                                Icon(Icons.Default.ThumbUpOffAlt, null, tint = MutedText, modifier = Modifier.size(17.dp))
+                                                Icon(Icons.Default.TextFields, "Select text", tint = MutedText, modifier = Modifier.size(18.dp).clickable { selectingTextMessageIndex = index })
                                                 Spacer(Modifier.width(18.dp))
-                                                Icon(Icons.Default.ThumbDownOffAlt, null, tint = MutedText, modifier = Modifier.size(17.dp))
+                                                Icon(Icons.Default.ThumbUpOffAlt, "Good response", tint = if (feedbackByMessage[feedbackKey] == 1) SendBlue else MainText, modifier = Modifier.size(19.dp).clickable { feedbackByMessage = feedbackByMessage + (feedbackKey to if (feedbackByMessage[feedbackKey] == 1) 0 else 1) })
+                                                Spacer(Modifier.width(18.dp))
+                                                Icon(Icons.Default.ThumbDownOffAlt, "Bad response", tint = if (feedbackByMessage[feedbackKey] == -1) SendBlue else MainText, modifier = Modifier.size(19.dp).clickable { feedbackByMessage = feedbackByMessage + (feedbackKey to if (feedbackByMessage[feedbackKey] == -1) 0 else -1) })
+                                                Spacer(Modifier.width(18.dp))
+                                                Box(Modifier.size(28.dp).clip(CircleShape).clickable {
+                                                    if (!isSending) {
+                                                        val chatId = currentId
+                                                        val chat = chats.firstOrNull { it.id == chatId }
+                                                        if (chat != null) {
+                                                            isSending = true
+                                                            val conversation = chat.messages.take(index).mapNotNull { item ->
+                                                                when {
+                                                                    item.startsWith("U|") -> "user" to messageVersions(item).lastOrNull().orEmpty()
+                                                                    item.startsWith("A|") -> "assistant" to assistantMessageVersions(item).lastOrNull().orEmpty()
+                                                                    else -> null
+                                                                }
+                                                            }
+                                                            authScope.launch {
+                                                                try {
+                                                                    val next = withContext(Dispatchers.IO) { AIClient.reply(context, if (model == "Default") "DeepSeek" else model, mode, conversation) }
+                                                                    val latest = chats.firstOrNull { it.id == chat.id } ?: chat
+                                                                    if (index in latest.messages.indices && next.isNotBlank()) {
+                                                                        val previous = assistantMessageVersions(latest.messages[index])
+                                                                        val updated = latest.messages.toMutableList()
+                                                                        updated[index] = encodeAssistantVersions(previous + next)
+                                                                        saveChats(chats.map { if (it.id == chat.id) it.copy(messages = updated) else it })
+                                                                        selectedVersions = selectedVersions + ((chat.id + ":" + index) to previous.size)
+                                                                    }
+                                                                } catch (error: Exception) {
+                                                                    notice = error.message ?: tr("Regeneration failed.", "Не удалось перегенерировать ответ.")
+                                                                } finally { isSending = false }
+                                                            }
+                                                        }
+                                                    }
+                                                }, contentAlignment = Alignment.Center) {
+                                                    Icon(Icons.Default.Refresh, "Regenerate", tint = MainText, modifier = Modifier.size(18.dp))
+                                                }
                                             }
-                                            Row(
-                                                Modifier.padding(top = 8.dp).clip(RoundedCornerShape(24.dp)).background(Surface1).padding(horizontal = 9.dp, vertical = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text("‹", color = MutedText, modifier = Modifier.clickable {
-                                                    selectedVersions = selectedVersions + (index.toString() to 0)
-                                                }.padding(horizontal = 5.dp), fontSize = 18.sp)
-                                                Text("${(selectedVersions[index.toString()] ?: 1)}/2", color = MutedText, fontSize = 11.sp)
-                                                Text("›", color = MutedText, modifier = Modifier.clickable {
-                                                    selectedVersions = selectedVersions + (index.toString() to 2)
-                                                }.padding(horizontal = 5.dp), fontSize = 18.sp)
+                                            if (versions.size > 1) {
+                                                Row(Modifier.padding(top = 5.dp).clip(RoundedCornerShape(20.dp)).background(Surface1).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    Text("‹", color = if (selectedVersion > 0) MutedText else MutedText.copy(alpha = .3f), modifier = Modifier.clickable(enabled = selectedVersion > 0) { selectedVersions = selectedVersions + (versionKey to (selectedVersion - 1)) }.padding(horizontal = 5.dp), fontSize = 16.sp)
+                                                    Text("${selectedVersion + 1}/${versions.size}", color = MutedText, fontSize = 10.sp)
+                                                    Text("›", color = if (selectedVersion < versions.lastIndex) MutedText else MutedText.copy(alpha = .3f), modifier = Modifier.clickable(enabled = selectedVersion < versions.lastIndex) { selectedVersions = selectedVersions + (versionKey to (selectedVersion + 1)) }.padding(horizontal = 5.dp), fontSize = 16.sp)
+                                                }
                                             }
                                         }
-                                    }
                                 }
+                                if (isSending) item { TypingIndicator() }
                             }
                         }
 
@@ -601,7 +672,7 @@ private fun OverlayApp(context: Context) {
                                                     AIClient.reply(context, provider, mode, conversation)
                                                 }
                                                 val latest = chats.firstOrNull { it.id == id } ?: updated
-                                                val withAnswer = latest.copy(messages = latest.messages + "A|" + answer)
+                                                val withAnswer = if (answer.isBlank()) latest else latest.copy(messages = latest.messages + encodeAssistantVersions(listOf(answer)))
                                                 saveChats(listOf(withAnswer) + chats.filterNot { it.id == id })
                                             } catch (error: Exception) {
                                                 notice = error.message ?: tr("AI request failed.", "Не удалось получить ответ от ИИ.")
