@@ -18,6 +18,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -535,7 +536,6 @@ private fun OverlayApp(context: Context) {
                                                     }
                                                 }
                                             }
-                                        }
                                         }
                                     } else if (body.isNotBlank()) {
                                         Column(Modifier.fillMaxWidth()) {
