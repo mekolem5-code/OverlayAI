@@ -372,7 +372,7 @@ private fun OverlayApp(context: Context) {
                                     Icon(if (showModel) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null, tint = MutedText, modifier = Modifier.size(18.dp))
                                 }
                                 DropdownMenu(expanded = showModel, onDismissRequest = { showModel = false }, offset = DpOffset(0.dp, 8.dp), modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Surface2)) {
-                                    listOf("Default", "DeepSeek", "Qwen", "ChatGPT", "Claude", "Gemini").forEach { option ->
+                                    listOf("Default", "DeepSeek", "Qwen", "DeepSeek (OpenRouter)", "Qwen (OpenRouter)", "ChatGPT", "Claude", "Gemini", "OpenRouter Auto").forEach { option ->
                                         DropdownMenuItem(leadingIcon = { Box(Modifier.size(8.dp).clip(CircleShape).background(if (model == option) MainText else MutedText.copy(alpha = .35f))) }, text = { Text(option, color = MainText) }, onClick = { model = option; prefs.edit().putString("model", option).apply(); showModel = false })
                                     }
                                 }
@@ -662,7 +662,7 @@ private fun OverlayApp(context: Context) {
                 }
                 "modelSettings" -> SimplePage(tr("Model", "Модель"), { page = "settings" }) {
                     Text(tr("Choose the model used in the chat.", "Выбери модель, которая будет использоваться в чате."), color = MutedText, fontSize = 13.sp)
-                    listOf("Default", "DeepSeek", "Qwen", "ChatGPT", "Claude", "Gemini").forEach { option ->
+                    listOf("Default", "DeepSeek", "Qwen", "DeepSeek (OpenRouter)", "Qwen (OpenRouter)", "ChatGPT", "Claude", "Gemini", "OpenRouter Auto").forEach { option ->
                         SelectRow(option, if (model == option) "●" else "") {
                             model = option
                             prefs.edit().putString("model", option).apply()
@@ -1015,8 +1015,10 @@ private fun SettingsPage(
 private fun ProviderSettingsPage(context: Context, tr: (String, String) -> String, onBack: () -> Unit) {
     var deepSeekKey by remember { mutableStateOf("") }
     var qwenKey by remember { mutableStateOf("") }
+    var openRouterKey by remember { mutableStateOf("") }
     var deepSeekSaved by remember { mutableStateOf(ProviderKeys.has(context, "DeepSeek")) }
     var qwenSaved by remember { mutableStateOf(ProviderKeys.has(context, "Qwen")) }
+    var openRouterSaved by remember { mutableStateOf(ProviderKeys.has(context, "OpenRouter")) }
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(17.dp)
@@ -1041,6 +1043,16 @@ private fun ProviderSettingsPage(context: Context, tr: (String, String) -> Strin
             qwenSaved = false
             qwenKey = ""
         }, tr)
+        ProviderKeyCard("OpenRouter", openRouterKey, { openRouterKey = it }, openRouterSaved, {
+            ProviderKeys.save(context, "OpenRouter", openRouterKey)
+            openRouterKey = ""
+            openRouterSaved = ProviderKeys.has(context, "OpenRouter")
+        }, {
+            ProviderKeys.remove(context, "OpenRouter")
+            openRouterSaved = false
+            openRouterKey = ""
+        }, tr)
+        Text(tr("OpenRouter gives access to models from several AI companies through one key. Model prices and availability differ; check them before use.", "OpenRouter даёт доступ к моделям разных компаний через один ключ. Цены и доступность моделей различаются — проверь их перед использованием."), color = MutedText, fontSize = 12.sp)
         Text(tr("API usage may cost money depending on your provider account and plan. Never share your keys.", "Использование API может быть платным — это зависит от аккаунта и тарифа провайдера. Никому не отправляй свои ключи."), color = MutedText, fontSize = 12.sp)
     }
 }
