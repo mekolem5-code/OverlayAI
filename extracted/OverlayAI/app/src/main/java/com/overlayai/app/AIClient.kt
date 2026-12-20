@@ -72,20 +72,39 @@ object AIClient {
         mode: String,
         conversation: List<Pair<String, String>>
     ): String {
-        val key = ProviderKeys.get(context, provider)
-            ?: throw IllegalStateException("Сначала добавь API-ключ провайдера в настройках.")
+        val directKey = when (provider) {
+            "DeepSeek" -> ProviderKeys.get(context, "DeepSeek")
+            "Qwen" -> ProviderKeys.get(context, "Qwen")
+            else -> null
+        }
+
         val endpoint: String
         val model: String
-        when (provider) {
-            "DeepSeek" -> {
-                endpoint = "https://api.deepseek.com/chat/completions"
-                model = if (mode == "Thinking") "deepseek-reasoner" else "deepseek-chat"
+        val key: String
+
+        if (provider == "DeepSeek" && directKey != null) {
+            key = directKey
+            endpoint = "https://api.deepseek.com/chat/completions"
+            model = if (mode == "Thinking") "deepseek-reasoner" else "deepseek-chat"
+        } else if (provider == "Qwen" && directKey != null) {
+            key = directKey
+            endpoint = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
+            model = if (mode == "Thinking") "qwen-max" else "qwen-plus"
+        } else {
+            key = ProviderKeys.get(context, "OpenRouter")
+                ?: throw IllegalStateException("Сначала добавь API-ключ OpenRouter в настройках провайдеров.")
+            endpoint = "https://openrouter.ai/api/v1/chat/completions"
+            model = when (provider) {
+                "OpenRouter Auto" -> "openrouter/auto"
+                "DeepSeek (OpenRouter)" -> "deepseek/deepseek-v4.1-flash-1214"
+                "Qwen (OpenRouter)" -> "qwen/qwen3.8-flash"
+                "ChatGPT" -> "openai/gpt-6.3-astra"
+                "Claude" -> "anthropic/claude-sonnet-5-20260630"
+                "Gemini" -> "google/gemini-helium"
+                "DeepSeek" -> "deepseek/deepseek-v4.1-flash-1214"
+                "Qwen" -> "qwen/qwen3.8-flash"
+                else -> throw IllegalArgumentException("Эта модель пока не подключена.")
             }
-            "Qwen" -> {
-                endpoint = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
-                model = if (mode == "Thinking") "qwen-max" else "qwen-plus"
-            }
-            else -> throw IllegalArgumentException("Для этой модели подключение пока не настроено. Выбери DeepSeek или Qwen.")
         }
 
         val messages = JSONArray()
@@ -105,6 +124,9 @@ object AIClient {
             setRequestProperty("Authorization", "Bearer $key")
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
+            if (endpoint.contains("openrouter.ai")) {
+                setRequestProperty("X-OpenRouter-Title", "OverlayAI")
+            }
         }
         try {
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
