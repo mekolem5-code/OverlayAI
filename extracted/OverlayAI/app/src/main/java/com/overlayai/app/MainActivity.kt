@@ -1089,9 +1089,15 @@ private fun ProviderSettingsPage(context: Context, tr: (String, String) -> Strin
     var deepSeekKey by remember { mutableStateOf("") }
     var qwenKey by remember { mutableStateOf("") }
     var openRouterKey by remember { mutableStateOf("") }
+    var chatGptKey by remember { mutableStateOf("") }
+    var claudeKey by remember { mutableStateOf("") }
+    var geminiKey by remember { mutableStateOf("") }
     var deepSeekSaved by remember { mutableStateOf(ProviderKeys.has(context, "DeepSeek")) }
     var qwenSaved by remember { mutableStateOf(ProviderKeys.has(context, "Qwen")) }
     var openRouterSaved by remember { mutableStateOf(ProviderKeys.has(context, "OpenRouter")) }
+    var chatGptSaved by remember { mutableStateOf(ProviderKeys.has(context, "ChatGPT")) }
+    var claudeSaved by remember { mutableStateOf(ProviderKeys.has(context, "Claude")) }
+    var geminiSaved by remember { mutableStateOf(ProviderKeys.has(context, "Gemini")) }
     var restoreCode by remember { mutableStateOf("") }
     var recoveryCode by remember { mutableStateOf<String?>(null) }
     var vaultStatus by remember { mutableStateOf("") }
@@ -1174,6 +1180,9 @@ private fun ProviderSettingsPage(context: Context, tr: (String, String) -> Strin
                             deepSeekSaved = ProviderKeys.has(context, "DeepSeek")
                             qwenSaved = ProviderKeys.has(context, "Qwen")
                             openRouterSaved = ProviderKeys.has(context, "OpenRouter")
+                            chatGptSaved = ProviderKeys.has(context, "ChatGPT")
+                            claudeSaved = ProviderKeys.has(context, "Claude")
+                            geminiSaved = ProviderKeys.has(context, "Gemini")
                             restoreCode = ""
                             vaultStatus = tr("$count provider key(s) restored.", "Восстановлено ключей: $count.")
                         } catch (e: Exception) {
@@ -1223,6 +1232,39 @@ private fun ProviderSettingsPage(context: Context, tr: (String, String) -> Strin
             ProviderKeys.remove(context, "OpenRouter")
             openRouterSaved = false
             openRouterKey = ""
+            syncBackup()
+        }, tr)
+        ProviderKeyCard("ChatGPT · OpenAI", chatGptKey, { chatGptKey = it }, chatGptSaved, {
+            ProviderKeys.save(context, "ChatGPT", chatGptKey)
+            chatGptKey = ""
+            chatGptSaved = ProviderKeys.has(context, "ChatGPT")
+            syncBackup()
+        }, {
+            ProviderKeys.remove(context, "ChatGPT")
+            chatGptSaved = false
+            chatGptKey = ""
+            syncBackup()
+        }, tr)
+        ProviderKeyCard("Claude · Anthropic", claudeKey, { claudeKey = it }, claudeSaved, {
+            ProviderKeys.save(context, "Claude", claudeKey)
+            claudeKey = ""
+            claudeSaved = ProviderKeys.has(context, "Claude")
+            syncBackup()
+        }, {
+            ProviderKeys.remove(context, "Claude")
+            claudeSaved = false
+            claudeKey = ""
+            syncBackup()
+        }, tr)
+        ProviderKeyCard("Gemini · Google", geminiKey, { geminiKey = it }, geminiSaved, {
+            ProviderKeys.save(context, "Gemini", geminiKey)
+            geminiKey = ""
+            geminiSaved = ProviderKeys.has(context, "Gemini")
+            syncBackup()
+        }, {
+            ProviderKeys.remove(context, "Gemini")
+            geminiSaved = false
+            geminiKey = ""
             syncBackup()
         }, tr)
         Text(tr("OpenRouter gives access to models from several AI companies through one key. Model prices and availability differ; check them before use.", "OpenRouter даёт доступ к моделям разных компаний через один ключ. Цены и доступность моделей различаются — проверь их перед использованием."), color = MutedText, fontSize = 12.sp)
